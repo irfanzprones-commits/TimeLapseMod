@@ -1,0 +1,441 @@
+{
+	"geode": "6.0.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"version": "v0.0.1-alpha",
+	"id": "irfannazril.level-timelapse",
+	"name": "Level Timelapse",
+	"developer": "Irfannazril@AI",
+	"description": "Records editor edits as an event log and replays them as a timelapse.",
+	"tags": [
+		"editor",
+		"utility"
+	],
+	"settings": {
+		"section-recording": {
+			"type": "title",
+			"name": "Recording"
+		},
+		"record-enabled": {
+			"name": "Record my edits",
+			"description": "Turns recording on or off. While it is off nothing is recorded and nothing is written to the recordings folder. Takes effect the next time you open a level in the editor.",
+			"type": "bool",
+			"default": true
+		},
+		"autosave-seconds": {
+			"name": "Autosave every (seconds)",
+			"description": "How often the recording is written to disk while you edit. If the game crashes you lose at most this much of the recording. Takes effect the next time you open a level in the editor.",
+			"type": "int",
+			"default": 5,
+			"min": 1,
+			"max": 300
+		},
+		"durable-autosave": {
+			"name": "Make autosaves durable",
+			"description": "Every autosave also asks Windows to push the data all the way to the disk (FlushFileBuffers), so that even a power cut loses no more than the autosave interval. Turn it off only if you do not mind losing more in a power cut. Takes effect the next time you open a level in the editor.",
+			"type": "bool",
+			"default": true
+		},
+		"idle-pause-minutes": {
+			"name": "Mark idle after (minutes)",
+			"description": "When you make no edit for this long, the quiet stretch is marked as idle in the recording. Takes effect the next time you open a level in the editor.",
+			"type": "int",
+			"default": 2,
+			"min": 1,
+			"max": 60
+		},
+		"section-storage": {
+			"type": "title",
+			"name": "Storage"
+		},
+		"retention-enabled": {
+			"name": "Delete old recordings automatically",
+			"description": "When on, the oldest recordings are deleted once the size or age limit below is passed. The recording being written is never deleted, and at least the number below stays. When off, no recording is ever deleted by the mod.",
+			"type": "bool",
+			"default": true
+		},
+		"retention-max-gb": {
+			"name": "Size limit for all recordings (GB)",
+			"description": "When all recordings together take more disk space than this, recordings are deleted until they fit: first those of levels that no longer exist, then the others, oldest first. 0 means no size limit.",
+			"type": "float",
+			"default": 4.0,
+			"min": 0.0,
+			"max": 1000.0,
+			"control": {
+				"arrow-step": 0.5,
+				"slider": false
+			}
+		},
+		"retention-max-age-days": {
+			"name": "Delete recordings older than (days)",
+			"description": "A recording whose last editing session ended longer ago than this is deleted. 0 means recordings never expire.",
+			"type": "int",
+			"default": 0,
+			"min": 0,
+			"max": 3650,
+			"control": {
+				"arrow-step": 10,
+				"slider": false
+			}
+		},
+		"retention-min-keep": {
+			"name": "Always keep at least (recordings)",
+			"description": "No matter what the limits above say, at least this many recordings stay.",
+			"type": "int",
+			"default": 5,
+			"min": 0,
+			"max": 1000,
+			"control": {
+				"slider": false
+			}
+		},
+		"section-viewer": {
+			"type": "title",
+			"name": "Viewer"
+		},
+		"viewer-mode": {
+			"name": "Viewer opens as",
+			"description": "The form the viewer takes when you show it in an editor session, and again right after you change this setting; in between it comes back the way you last left it. \"window\" needs the \"Separate window\" switch below to be on; without it the panel is used.",
+			"type": "string",
+			"default": "pip",
+			"one-of": [
+				"pip",
+				"fullscreen",
+				"window"
+			]
+		},
+		"separate-window": {
+			"name": "Separate window (experimental)",
+			"description": "Adds a window button to the viewer's title bar that moves the viewer into a window of its own, for a second monitor. EXPERIMENTAL: the viewer is drawn off screen, copied back from the graphics card and shown in a plain Windows window. Clicking its controls does not take the focus from the editor. Moving or resizing the window by its title bar pauses the game until you let go (Windows does that for any window of the game). If anything goes wrong the window closes and the viewer goes back into the editor.",
+			"type": "bool",
+			"default": false
+		},
+		"camera-mode": {
+			"name": "Camera",
+			"description": "What the replay camera does when the viewer opens: \"follow-edits\" follows the edits as they happen, \"follow-editor\" follows the editor's own camera, \"fit-level\" shows the whole level, \"free\" stays where you put it. This version records no camera movement, so \"follow-editor\" follows the edits as well. The camera key cycles the mode while the viewer is open.",
+			"type": "string",
+			"default": "follow-edits",
+			"one-of": [
+				"follow-edits",
+				"follow-editor",
+				"fit-level",
+				"free"
+			]
+		},
+		"highlight-edits": {
+			"name": "Highlight edits",
+			"description": "Briefly marks the objects that were just added, changed or removed in the replay.",
+			"type": "bool",
+			"default": true
+		},
+		"highlight-ms": {
+			"name": "Highlight lasts (milliseconds)",
+			"description": "How long an edit stays marked.",
+			"type": "int",
+			"default": 700,
+			"min": 100,
+			"max": 5000,
+			"control": {
+				"arrow-step": 100,
+				"slider-step": 100
+			}
+		},
+		"section-playback": {
+			"type": "title",
+			"name": "Playback"
+		},
+		"default-speed": {
+			"name": "Playback speed",
+			"description": "The speed a recording starts playing at: 1 plays as fast as you worked, 2 twice as fast. The viewer has buttons and keys for 0.25x to 64x.",
+			"type": "float",
+			"default": 1.0,
+			"min": 0.25,
+			"max": 64.0,
+			"control": {
+				"arrow-step": 0.25,
+				"slider-step": 0.25
+			}
+		},
+		"fit-seconds": {
+			"name": "Fit to length (seconds)",
+			"description": "What the viewer's Fit button does: it picks the speed that plays the whole recording in about this many seconds.",
+			"type": "int",
+			"default": 30,
+			"min": 5,
+			"max": 600,
+			"control": {
+				"arrow-step": 5,
+				"slider-step": 5
+			}
+		},
+		"jump-seconds": {
+			"name": "Jump size (seconds)",
+			"description": "How far the jump back and jump forward keys move, in seconds of the replay.",
+			"type": "int",
+			"default": 5,
+			"min": 1,
+			"max": 60
+		},
+		"idle-skip": {
+			"name": "Skip idle stretches",
+			"description": "Plays long pauses in your editing quickly: a gap longer than the limit below is shortened. Only the playback changes; the recording keeps everything.",
+			"type": "bool",
+			"default": true
+		},
+		"idle-skip-after-seconds": {
+			"name": "Skip gaps longer than (seconds)",
+			"description": "A pause in your editing longer than this counts as a gap to skip.",
+			"type": "float",
+			"default": 3.0,
+			"min": 0.5,
+			"max": 60.0,
+			"control": {
+				"arrow-step": 0.5,
+				"slider-step": 0.5
+			}
+		},
+		"idle-skip-to-seconds": {
+			"name": "Play skipped gaps as (seconds)",
+			"description": "How long a skipped gap lasts in the replay, at 1x speed. Never longer than the limit above.",
+			"type": "float",
+			"default": 0.5,
+			"min": 0.1,
+			"max": 5.0,
+			"control": {
+				"arrow-step": 0.1,
+				"slider-step": 0.1
+			}
+		},
+		"adaptive-speed": {
+			"name": "Adaptive speed",
+			"description": "Plays the stretches where you edited a lot more slowly and the quiet stretches faster, within 0.25x to 4x of the recording's own pace.",
+			"type": "bool",
+			"default": false
+		},
+		"adaptive-strength": {
+			"name": "Adaptive speed strength",
+			"description": "How strongly the speed follows how much you were editing: 0 changes nothing, 1 follows it fully.",
+			"type": "float",
+			"default": 0.5,
+			"min": 0.0,
+			"max": 1.0,
+			"control": {
+				"arrow-step": 0.1,
+				"slider-step": 0.1
+			}
+		},
+		"loop-playback": {
+			"name": "Loop",
+			"description": "When a recording that is not growing any more reaches its end, it starts again from the beginning. A recording that is still being written never loops.",
+			"type": "bool",
+			"default": false
+		},
+		"section-live": {
+			"type": "title",
+			"name": "Live view"
+		},
+		"live-follow": {
+			"name": "Follow the live edge",
+			"description": "While you are editing, the viewer opens on the recording as it is being written: it starts at the beginning of this editor session, plays quickly until it has caught up (see the catch-up speed), then plays just behind your newest edit. Pausing, scrubbing or jumping back lets go of it; the LIVE button or the go-live key takes you back. Following never plays slower than 1x. With this off the viewer opens like a finished recording.",
+			"type": "bool",
+			"default": true
+		},
+		"live-catch-up-speed": {
+			"name": "Catch-up speed",
+			"description": "How fast the viewer plays to get back to the live edge when it is behind.",
+			"type": "float",
+			"default": 32.0,
+			"min": 2.0,
+			"max": 64.0,
+			"control": {
+				"arrow-step": 2.0,
+				"slider-step": 2.0
+			}
+		},
+		"live-lag-seconds": {
+			"name": "Stay behind the live edge (seconds)",
+			"description": "How far behind your newest edit the live view plays. 0 plays right at the edge.",
+			"type": "float",
+			"default": 1.0,
+			"min": 0.0,
+			"max": 30.0,
+			"control": {
+				"arrow-step": 0.5,
+				"slider-step": 0.5
+			}
+		},
+		"live-memory-mb": {
+			"name": "Memory for the live view (MB)",
+			"description": "The most memory the live view may use to keep the recording that is being written. A level too big for it makes the live view open the recording again by itself, and after a few of those it gives up for that editor session (Reload still shows what has been recorded so far). Takes effect the next time the recording is opened.",
+			"type": "int",
+			"default": 256,
+			"min": 16,
+			"max": 2048,
+			"control": {
+				"arrow-step": 16,
+				"slider-step": 16
+			}
+		},
+		"section-performance": {
+			"type": "title",
+			"name": "Performance"
+		},
+		"max-nodes": {
+			"name": "Most objects drawn at once",
+			"description": "The most drawn objects the replay holds at the same time. Lower it if the replay slows the editor down on very large levels.",
+			"type": "int",
+			"default": 12000,
+			"min": 1000,
+			"max": 100000,
+			"control": {
+				"arrow-step": 1000,
+				"slider-step": 1000
+			}
+		},
+		"frame-budget-ms": {
+			"name": "Replay work per frame (milliseconds)",
+			"description": "How much time per frame the replay may spend building what it draws. A lower value keeps the editor smoother while a big replay builds up; a higher value finishes building sooner.",
+			"type": "float",
+			"default": 4.0,
+			"min": 1.0,
+			"max": 16.0,
+			"control": {
+				"arrow-step": 0.5,
+				"slider-step": 0.5
+			}
+		},
+		"section-keys": {
+			"type": "title",
+			"name": "Keys"
+		},
+		"key-toggle-viewer": {
+			"name": "Show or hide the viewer",
+			"description": "Shows the timelapse viewer over the editor, or hides it. Works whenever the editor is open.",
+			"type": "keybind",
+			"default": "Alt+T",
+			"category": "editor"
+		},
+		"key-fullscreen": {
+			"name": "Viewer: fullscreen",
+			"description": "Makes the viewer fill the screen, or takes it back to the panel. While the viewer is fullscreen the editor underneath gets no keys or clicks.",
+			"type": "keybind",
+			"default": "Alt+F",
+			"category": "editor"
+		},
+		"key-collapse": {
+			"name": "Viewer: collapse the panel",
+			"description": "Folds the viewer panel down to its title bar, or opens it again.",
+			"type": "keybind",
+			"default": "Alt+C",
+			"category": "editor"
+		},
+		"key-play-pause": {
+			"name": "Viewer: play / pause",
+			"description": "Plays or pauses the timelapse.",
+			"type": "keybind",
+			"default": "Alt+P",
+			"category": "editor"
+		},
+		"key-speed-up": {
+			"name": "Viewer: faster",
+			"description": "Steps the playback speed up (0.25x to 64x).",
+			"type": "keybind",
+			"default": "Alt+Up",
+			"category": "editor"
+		},
+		"key-speed-down": {
+			"name": "Viewer: slower",
+			"description": "Steps the playback speed down.",
+			"type": "keybind",
+			"default": "Alt+Down",
+			"category": "editor"
+		},
+		"key-jump-back": {
+			"name": "Viewer: jump back",
+			"description": "Jumps back a few seconds of the timelapse. Holding the keys keeps jumping.",
+			"type": "keybind",
+			"default": "Alt+Left",
+			"category": "editor"
+		},
+		"key-jump-forward": {
+			"name": "Viewer: jump forward",
+			"description": "Jumps forward a few seconds of the timelapse. Holding the keys keeps jumping.",
+			"type": "keybind",
+			"default": "Alt+Right",
+			"category": "editor"
+		},
+		"key-bookmark-previous": {
+			"name": "Viewer: previous bookmark",
+			"description": "Goes to the bookmark before the current position.",
+			"type": "keybind",
+			"default": "Alt+PageUp",
+			"category": "editor"
+		},
+		"key-bookmark-next": {
+			"name": "Viewer: next bookmark",
+			"description": "Goes to the bookmark after the current position.",
+			"type": "keybind",
+			"default": "Alt+PageDown",
+			"category": "editor"
+		},
+		"key-bookmark-add": {
+			"name": "Add a bookmark to the recording",
+			"description": "Puts a bookmark into the recording at this moment. Works whether or not the viewer is shown.",
+			"type": "keybind",
+			"default": "Alt+B",
+			"category": "editor"
+		},
+		"key-camera-next": {
+			"name": "Viewer: next camera mode",
+			"description": "Cycles the camera: follow the edits, follow the editor camera, fit the whole level, free.",
+			"type": "keybind",
+			"default": "Alt+V",
+			"category": "editor"
+		},
+		"key-go-start": {
+			"name": "Viewer: go to the start",
+			"description": "Goes to the start of the recording.",
+			"type": "keybind",
+			"default": "Alt+Home",
+			"category": "editor"
+		},
+		"key-go-end": {
+			"name": "Viewer: go to the end",
+			"description": "Goes to the end of the recording.",
+			"type": "keybind",
+			"default": "Alt+End",
+			"category": "editor"
+		},
+		"key-go-live": {
+			"name": "Viewer: go live",
+			"description": "Catches up with the recording that is being made and follows it. When the recording is not being made right now, it says so.",
+			"type": "keybind",
+			"default": "Alt+L",
+			"category": "editor"
+		},
+		"key-toggle-loop": {
+			"name": "Viewer: loop on / off",
+			"description": "Switches the loop for this viewer: a finished recording starts again when it has played to its end. The \"Loop\" setting is the default; this key overrides it until that setting is changed.",
+			"type": "keybind",
+			"default": "Alt+O",
+			"category": "editor"
+		},
+		"section-development": {
+			"type": "title",
+			"name": "Development switches"
+		},
+		"p0-benchmark": {
+			"name": "P0: run replay-layer benchmark",
+			"description": "Phase 0 development switch. When ON, the next editor open runs a ~70 s frame-cost benchmark and writes p0_benchmark.csv to the mod save folder. Remove after Phase 0.",
+			"type": "bool",
+			"default": false
+		},
+		"p5-selftest": {
+			"name": "P5: run replay-layer self-test",
+			"description": "Phase 5 development switch. When ON, the next editor open plays two synthetic 50,000-object recordings through the replay layer as an overlay on the editor (about a minute) and logs the frame cost ([LTL][P5] lines, and p5_selftest.csv in the mod save folder). The level is never touched.",
+			"type": "bool",
+			"default": false
+		}
+	}
+}

@@ -1,0 +1,71 @@
+{
+  "_source": "Phase 0 candidate list (docs.geode-sdk.org class pages fetched 2026-11-22, GD 2.2081 column). Re-checked against bindings/2.2091/GeometryDash.bro (Geode 6.0.0, bindings commit c8b5aee) by tools/verify_hooks.py: all rows exist with these signatures; two addresses (ObjectToolbox::sharedState, intKeyToFrame) differ from this snapshot, which only matters for the Phase 0 replay prototype. Since Phase 2 the table that is actually hooked is src/core/rec/hook_spec.hpp; docs/hook_table.md is generated from it.",
+  "_note": "hookable=false means the Windows column says 'Out of line' (inline/reconstructed in the bindings, no address), so Geode cannot hook it on Windows. forbidden=true means it exists but the design forbids hooking it.",
+  "entries": [
+    {"cls":"LevelEditorLayer","name":"init","params":["GJGameLevel*","bool"],"ret":"bool","win":"0x3ed8e0","hookable":true,"phase":"P0 ACTIVE","use":"editor open"},
+    {"cls":"EditorPauseLayer","name":"onSaveAndExit","params":["cocos2d::CCObject*"],"ret":"void","win":"0x182b30","hookable":true,"phase":"P0 ACTIVE","use":"editor close (save)"},
+    {"cls":"EditorPauseLayer","name":"onExitNoSave","params":["cocos2d::CCObject*"],"ret":"void","win":"0x182c80","hookable":true,"phase":"P0 ACTIVE","use":"editor close (discard)"},
+    {"cls":"EditorPauseLayer","name":"onExitEditor","params":["cocos2d::CCObject*"],"ret":"void","win":"0x182b90","hookable":true,"phase":"P0 ACTIVE","use":"editor close (button)"},
+
+    {"cls":"EditorUI","name":"init","params":["LevelEditorLayer*"],"ret":"bool","win":"0x1a9630","hookable":true,"phase":"P2","use":"attach recorder"},
+    {"cls":"LevelEditorLayer","name":"createObject","params":["int","cocos2d::CCPoint","bool"],"ret":"GameObject*","win":"0x3f0820","hookable":true,"phase":"P2","use":"create"},
+    {"cls":"EditorUI","name":"createObject","params":["int","cocos2d::CCPoint"],"ret":"GameObject*","win":"0x1b32a0","hookable":true,"phase":"P2","use":"create (UI path)"},
+    {"cls":"EditorUI","name":"onCreateObject","params":["int"],"ret":"GameObject*","win":"0x1b2930","hookable":true,"phase":"P2","use":"create (button)"},
+    {"cls":"LevelEditorLayer","name":"createObjectsFromString","params":["std::string const&","bool","bool"],"ret":"cocos2d::CCArray*","win":"0x3f0150","hookable":true,"phase":"P2","use":"paste/bulk create"},
+    {"cls":"EditorUI","name":"pasteObjects","params":["std::string","bool","bool"],"ret":"cocos2d::CCArray*","win":"0x1c6100","hookable":true,"phase":"P2","use":"paste"},
+    {"cls":"EditorUI","name":"doPasteObjects","params":["bool"],"ret":"void","win":"0x1c5ea0","hookable":true,"phase":"P2","use":"paste"},
+    {"cls":"EditorUI","name":"onPaste","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1c5e20","hookable":true,"phase":"P2","use":"paste (button)"},
+    {"cls":"EditorUI","name":"onDuplicate","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1c5520","hookable":true,"phase":"P2","use":"duplicate"},
+
+    {"cls":"LevelEditorLayer","name":"removeObject","params":["GameObject*","bool"],"ret":"void","win":"0x3f21b0","hookable":true,"phase":"P2","use":"delete"},
+    {"cls":"LevelEditorLayer","name":"removeAllObjectsOfType","params":["int"],"ret":"void","win":"0x3f22f0","hookable":true,"phase":"P2","use":"bulk delete"},
+    {"cls":"EditorUI","name":"onDelete","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1aff90","hookable":true,"phase":"P2","use":"delete"},
+    {"cls":"EditorUI","name":"onDeleteSelected","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1b0990","hookable":true,"phase":"P2","use":"delete selection"},
+    {"cls":"EditorUI","name":"onDeleteSelectedType","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1b0e60","hookable":true,"phase":"P2","use":"delete by type"},
+    {"cls":"EditorUI","name":"onDeleteAll","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1b07f0","hookable":true,"phase":"P2","use":"delete all"},
+
+    {"cls":"EditorUI","name":"moveObject","params":["GameObject*","cocos2d::CCPoint"],"ret":"void","win":"0x1fee70","hookable":true,"phase":"P2","use":"transform"},
+    {"cls":"EditorUI","name":"moveObjectCall","params":["EditCommand"],"ret":"void","win":"0x1feb10","hookable":true,"phase":"P2","use":"transform (command)"},
+    {"cls":"EditorUI","name":"moveObjectCall","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1feae0","hookable":true,"phase":"P2","use":"transform (button)"},
+    {"cls":"EditorUI","name":"transformObject","params":["GameObject*","EditCommand","bool"],"ret":"void","win":"0x1ff8c0","hookable":true,"phase":"P2","use":"transform"},
+    {"cls":"EditorUI","name":"transformObjectCall","params":["EditCommand"],"ret":"void","win":"0x1ff300","hookable":true,"phase":"P2","use":"transform (command)"},
+    {"cls":"EditorUI","name":"transformObjects","params":["cocos2d::CCArray*","cocos2d::CCPoint","float","float","float","float","float","float"],"ret":"void","win":"0x200d60","hookable":true,"phase":"P2","use":"free transform"},
+    {"cls":"EditorUI","name":"rotateObjects","params":["cocos2d::CCArray*","float","cocos2d::CCPoint","bool"],"ret":"void","win":"0x2002e0","hookable":true,"phase":"P2","use":"rotate"},
+    {"cls":"EditorUI","name":"scaleObjects","params":["cocos2d::CCArray*","float","float","cocos2d::CCPoint","ObjectScaleType","bool"],"ret":"void","win":"0x2007d0","hookable":true,"phase":"P2","use":"scale"},
+    {"cls":"EditorUI","name":"flipObjectsX","params":["cocos2d::CCArray*"],"ret":"void","win":"0x1fff00","hookable":true,"phase":"P2","use":"flip"},
+    {"cls":"EditorUI","name":"flipObjectsY","params":["cocos2d::CCArray*"],"ret":"void","win":"0x2000f0","hookable":true,"phase":"P2","use":"flip"},
+    {"cls":"EditorUI","name":"alignObjects","params":["cocos2d::CCArray*","bool"],"ret":"void","win":"0x2017a0","hookable":true,"phase":"P2","use":"align"},
+
+    {"cls":"EditorUI","name":"undoLastAction","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1b3bc0","hookable":true,"phase":"P2","use":"undo marker"},
+    {"cls":"EditorUI","name":"redoLastAction","params":["cocos2d::CCObject*"],"ret":"void","win":"0x1b3c30","hookable":true,"phase":"P2","use":"redo marker"},
+    {"cls":"LevelEditorLayer","name":"undoLastAction","params":[],"ret":"void","win":"0x3f3020","hookable":true,"phase":"P2","use":"undo marker"},
+    {"cls":"LevelEditorLayer","name":"redoLastAction","params":[],"ret":"void","win":"0x3f2fa0","hookable":true,"phase":"P2","use":"redo marker"},
+    {"cls":"LevelEditorLayer","name":"handleAction","params":["bool","cocos2d::CCArray*"],"ret":"void","win":"0x3f2580","hookable":true,"phase":"P2","use":"undo/redo apply"},
+    {"cls":"EditorUI","name":"createUndoObject","params":["UndoCommand","bool"],"ret":"UndoObject*","win":"0x1b37e0","hookable":true,"phase":"P2","use":"action boundary candidate"},
+
+    {"cls":"LevelEditorLayer","name":"levelSettingsUpdated","params":[],"ret":"void","win":"0x3ef860","hookable":true,"phase":"P2","use":"level settings"},
+    {"cls":"LevelEditorLayer","name":"saveLevel","params":[],"ret":"bool","win":"0x3ff1f0","hookable":true,"phase":"P2","use":"keyframe on save"},
+    {"cls":"LevelEditorLayer","name":"getLevelString","params":[],"ret":"std::string","win":"0x3f30a0","hookable":true,"phase":"P2","use":"snapshot (call, not hook)"},
+    {"cls":"LevelEditorLayer","name":"onPlaytest","params":[],"ret":"void","win":"0x3fe7e0","hookable":true,"phase":"P2","use":"pause marker"},
+    {"cls":"LevelEditorLayer","name":"onStopPlaytest","params":[],"ret":"void","win":"0x3ffeb0","hookable":true,"phase":"P2","use":"resume marker"},
+
+    {"cls":"LevelEditorLayer","name":"addToUndoList","params":["UndoObject*","bool"],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"LevelEditorLayer","name":"addToRedoList","params":["UndoObject*"],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"LevelEditorLayer","name":"removeAllObjects","params":[],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"EditorUI","name":"deleteObject","params":["GameObject*","bool"],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"EditorUI","name":"doPasteInPlace","params":["bool"],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"EditorUI","name":"onPasteInPlace","params":["cocos2d::CCObject*"],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"EditorUI","name":"transformChangeEnded","params":[],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"EditorUI","name":"angleChangeEnded","params":[],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"EditorUI","name":"scaleChangeEnded","params":[],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+    {"cls":"EditorPauseLayer","name":"saveLevel","params":[],"ret":"void","win":null,"hookable":false,"phase":"-","use":"NOT hookable on Windows (Out of line)"},
+
+    {"cls":"GameObject","name":"setPosition","params":["cocos2d::CCPoint const&"],"ret":"void","win":"0x294d10","hookable":true,"forbidden":true,"phase":"-","use":"design rule: never hook low-level setters"},
+    {"cls":"GameObject","name":"setRotation","params":["float"],"ret":"void","win":"0x294fc0","hookable":true,"forbidden":true,"phase":"-","use":"design rule: never hook low-level setters"},
+    {"cls":"GameObject","name":"setScale","params":["float"],"ret":"void","win":"0x295600","hookable":true,"forbidden":true,"phase":"-","use":"design rule: never hook low-level setters"},
+
+    {"cls":"ObjectToolbox","name":"sharedState","params":[],"ret":"ObjectToolbox*","win":"0x348cb0","hookable":true,"phase":"P0 CALL","use":"replay prototype (called, not hooked)"},
+    {"cls":"ObjectToolbox","name":"intKeyToFrame","params":["int"],"ret":"char const*","win":"0x370b70","hookable":true,"phase":"P0 CALL","use":"replay prototype (called, not hooked)"},
+    {"cls":"GameObject","name":"createWithKey","params":["int"],"ret":"GameObject*","win":"0x288930","hookable":true,"phase":"P5","use":"possible real-object sprites (not used in P0 prototype)"}
+  ]
+}
