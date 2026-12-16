@@ -1,0 +1,52 @@
+// The mod's settings that are not keybinds: ONE line per setting. This file is the single list; settings.hpp / settings.cpp
+// generate the Settings struct, the table of definitions, the loader and the sanitizer from it, and tools/check_settings.py
+// checks mod.json against it (key, type, default, range, choices), so the two cannot drift apart unnoticed.
+//
+//   LTL_SETTING_BOOL  (member, "key", default)
+//   LTL_SETTING_INT   (member, "key", default, min, max)
+//   LTL_SETTING_FLOAT (member, "key", default, min, max)
+//   LTL_SETTING_CHOICE(member, "key", EnumType, DefaultEnumerator, "name|name|...")   (names in the order of the enumerators)
+//
+// "key" is the setting's id in mod.json (choices are string settings with "one-of"). The default and the range written here are
+// the ones mod.json must have. Every includer defines all four macros before the include and undefines them after it.
+// Adding a setting: one line here, one entry in mod.json (same key, type, default, range), and the code that uses it.
+
+// ---- recording
+LTL_SETTING_BOOL  (recordEnabled,        "record-enabled",         true)
+LTL_SETTING_INT   (autosaveSeconds,      "autosave-seconds",       5, 1, 300)
+LTL_SETTING_BOOL  (durableAutosave,      "durable-autosave",       true)
+LTL_SETTING_INT   (idlePauseMinutes,     "idle-pause-minutes",     2, 1, 60)
+
+// ---- storage: how many recordings are kept
+LTL_SETTING_BOOL  (retentionEnabled,     "retention-enabled",      true)
+LTL_SETTING_FLOAT (retentionMaxGb,       "retention-max-gb",       4.0, 0.0, 1000.0)
+LTL_SETTING_INT   (retentionMaxAgeDays,  "retention-max-age-days", 0, 0, 3650)
+LTL_SETTING_INT   (retentionMinKeep,     "retention-min-keep",     5, 0, 1000)
+
+// ---- viewer
+LTL_SETTING_CHOICE(viewerMode,           "viewer-mode",            ViewerMode, Pip, "pip|fullscreen|window")
+LTL_SETTING_BOOL  (separateWindow,       "separate-window",        false)
+LTL_SETTING_CHOICE(cameraMode,           "camera-mode",            CameraChoice, FollowEdits, "follow-edits|follow-editor|fit-level|free")
+LTL_SETTING_BOOL  (highlightEdits,       "highlight-edits",        true)
+LTL_SETTING_INT   (highlightMs,          "highlight-ms",           700, 100, 5000)
+
+// ---- playback
+LTL_SETTING_FLOAT (defaultSpeed,         "default-speed",          1.0, 0.25, 64.0)
+LTL_SETTING_INT   (fitSeconds,           "fit-seconds",            30, 5, 600)
+LTL_SETTING_INT   (jumpSeconds,          "jump-seconds",           5, 1, 60)
+LTL_SETTING_BOOL  (idleSkip,             "idle-skip",              true)
+LTL_SETTING_FLOAT (idleSkipAfterSeconds, "idle-skip-after-seconds", 3.0, 0.5, 60.0)
+LTL_SETTING_FLOAT (idleSkipToSeconds,    "idle-skip-to-seconds",   0.5, 0.1, 5.0)
+LTL_SETTING_BOOL  (adaptiveSpeed,        "adaptive-speed",         false)
+LTL_SETTING_FLOAT (adaptiveStrength,     "adaptive-strength",      0.5, 0.0, 1.0)
+LTL_SETTING_BOOL  (loopPlayback,         "loop-playback",          false)
+
+// ---- live view
+LTL_SETTING_BOOL  (liveFollow,           "live-follow",            true)
+LTL_SETTING_FLOAT (liveCatchUpSpeed,     "live-catch-up-speed",    32.0, 2.0, 64.0)
+LTL_SETTING_FLOAT (liveLagSeconds,       "live-lag-seconds",       1.0, 0.0, 30.0)
+LTL_SETTING_INT   (liveMemoryMb,         "live-memory-mb",         256, 16, 2048)
+
+// ---- performance of the replay drawing
+LTL_SETTING_INT   (maxNodes,             "max-nodes",              12000, 1000, 100000)
+LTL_SETTING_FLOAT (frameBudgetMs,        "frame-budget-ms",        4.0, 1.0, 16.0)

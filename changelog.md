@@ -1,0 +1,57 @@
+# v0.0.1-alpha
+
+First public alpha. It was built in seven phases, listed here newest first. **None of it has been run inside Geometry Dash yet.** Everything below was checked with automated tests, with tools that compare the code against the real Geode 6.0.0 headers and the GD 2.2091 bindings, and with stand-ins for the game. Treat each in-game behaviour as unproven until you have tried it.
+
+Targets: Geode 6.0.0, Geometry Dash 2.2091, Windows.
+
+## Phase 7: live view, loop and settings
+- Added the **LIVE view**. Opening the viewer while you edit plays your recording quickly to catch up, then follows about a second behind your newest edit.
+- Added the **LIVE button**: red while following, amber while catching up, plain with a red dot when you have paused or scrubbed away. It takes the place of Fit and Reload while a recording is being written. **Alt+L** goes live again.
+- Added **Loop** (Alt+O, or the setting): a finished recording starts again from the beginning when it reaches its end.
+- Added **28 settings** in six groups (Recording, Storage, Viewer, Playback, Live view, Performance). Every number the mod used to keep as a constant is now a setting with a default and a valid range.
+- Added **16 hotkeys**, all rebindable (two new: go live and loop).
+- Added a safety net for the live view: it reloads a stale picture once, and if the viewer has to reopen three times within 90 seconds it turns the live view off for that editor session and tells you.
+- "Record my edits" off now means no recording work at all and no recordings folder.
+- Fixed a case where a viewer letting go of its live feed late could have disconnected a newer viewer's feed.
+- Fixed the recorder never retrying to start its writer thread after one failed start. It now retries the next time the editor opens.
+- Fixed a leftover session model staying attached after the recorder was switched off.
+
+## Phase 6: the viewer
+- Added the viewer: a **picture-in-picture panel** you can move, resize and collapse, a **fullscreen** mode, and an experimental **separate window** (off by default, for a second monitor).
+- Added playback controls: play/pause, a speed ladder from 0.25x to 64x, jump back and forward, fit-to-length.
+- Added a **time line** with bookmark marks, session ticks and an activity profile, plus previous/next bookmark.
+- Added the **REC indicator** (recording, paused, not recording, recording off) and a **bookmark button**.
+- Added 14 rebindable hotkeys; **Alt+T** shows or hides the viewer.
+- Opening a recording happens off the main thread, and dragging the time line performs at most one seek per frame, so the editor stays responsive.
+
+## Phase 5: the replay layer
+- Added an isolated replay layer that draws the replay without touching the editor or the level.
+- Added camera modes: follow edits, follow editor, fit whole level, free.
+- Added culling, a node cap (12,000 objects drawn at once by default) with a coloured-cell fallback for the rest, and a per-frame time budget.
+- Added change highlights: created, pasted, duplicated, modified and deleted objects light up for 0.7 seconds by default.
+- Added an optional in-game self-test (off by default) that measures a 50,000-object replay and writes `p5_selftest.csv`.
+
+## Phase 4: the replay engine
+- Added the replay engine: playback clock, speeds from 0.25x to 64x, fit-to-duration, and seeking.
+- Added **idle compression**: a gap longer than 3 seconds plays in half a second.
+- Added optional **adaptive speed** (off by default).
+- Added the live subscription that lets the viewer follow a recording as it is written.
+- Random seeks are tested to give the same picture as replaying from the start.
+
+## Phase 3: identity and storage
+- Added a UUID and a fingerprint per level, so renaming, copying and importing a level are told apart and each recording stays with the right level. One file per level.
+- Added **autosave** (every 5 seconds by default, with an option to force data to the disk) and **crash recovery**: a cut-off session is repaired the next time the file is opened.
+- Added **retention**: old recordings are removed past a size limit (4 GB by default) or an optional age limit, always keeping a minimum number (5 by default) and never the recording in progress.
+
+## Phase 2: the recorder
+- Added the recorder: 43 editor hooks plus 7 lifecycle hooks capturing create, delete, transform, property changes, paste, duplicate, undo, redo, level header changes and selection.
+- Added sessions, automatic pause during playtesting, idle detection (2 minutes by default), keyframes for fast seeking, and bookmarks.
+- Added a fallback that compares the editor's object list with the recording and repairs anything the hooks missed.
+- All file writing happens on a separate low-priority thread. The cost on the editor thread is measured at microseconds per action on a fake editor. The real figure is printed to the Geode log at the end of every session.
+
+## Phase 1: the recording format
+- Added the `.gdtl` recording format: append-only, compressed, checksummed, with an index and footer, and recovery from a damaged or cut-off file.
+- Added `tools/gdtl_inspect.py`, an independent reader used to cross-check the C++ code on about 1,700 generated files.
+
+## Phase 0: replay benchmark
+- Added an in-game benchmark (off by default) to measure how expensive drawing a replay would be. Written but never run.
