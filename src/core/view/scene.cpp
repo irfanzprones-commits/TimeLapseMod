@@ -540,13 +540,13 @@ void SceneController::shedToCap() {
 	std::unordered_set<Slot> queued;
 	for (std::size_t i = relPos_; i < releases_.size(); ++i)
 		if (releases_[i].force) queued.insert(releases_[i].slot);
-	std::vector<std::pair<double, Slot>> far;
+	std::vector<std::pair<double, Slot>> farSlots;
 	const Vec2 c = keep_.center();
 	auto consider = [&](Slot s) {
 		const Item& it = index_.item(s);
 		if (it.node == kNoNode || queued.count(s) != 0) return;
 		const double dx = static_cast<double>(it.x) - c.x, dy = static_cast<double>(it.y) - c.y;
-		far.emplace_back(dx * dx + dy * dy, s);
+		farSlots.emplace_back(dx * dx + dy * dy, s);
 	};
 	for (const std::uint64_t key : index_.nodeCells()) {
 		const Cell* cell = index_.findCellByKey(key);
@@ -554,11 +554,11 @@ void SceneController::shedToCap() {
 		for (const Slot s : cell->items) consider(s);
 	}
 	for (const Slot s : index_.bigItems()) consider(s);
-	if (far.size() <= cfg_.maxNodes) return;
-	const std::size_t excess = far.size() - cfg_.maxNodes;
+	if (farSlots.size() <= cfg_.maxNodes) return;
+	const std::size_t excess = farSlots.size() - cfg_.maxNodes;
 	const auto farther = [](const std::pair<double, Slot>& a, const std::pair<double, Slot>& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); };
-	std::nth_element(far.begin(), far.begin() + static_cast<std::ptrdiff_t>(excess), far.end(), farther);
-	for (std::size_t i = 0; i < excess; ++i) releases_.push_back({far[i].second, index_.item(far[i].second).rid, true});
+	std::nth_element(farSlots.begin(), farSlots.begin() + static_cast<std::ptrdiff_t>(excess), farSlots.end(), farther);
+	for (std::size_t i = 0; i < excess; ++i) releases_.push_back({farSlots[i].second, index_.item(farSlots[i].second).rid, true});
 	wantDirty_ = true;  // objects in view are about to be without a node: the want pass must find that out (and the layer must show them)
 	cellsDirty_ = true;
 }

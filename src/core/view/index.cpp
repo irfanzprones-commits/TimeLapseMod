@@ -282,7 +282,7 @@ Rect stateExtent(const gdtl::State& st, const IndexConfig& cfg, double outlierFr
 }
 
 std::string ItemIndex::selfCheck() const {
-	auto near = [](double a, double b) { return std::fabs(a - b) <= 1e-6 * (1.0 + std::fabs(a) + std::fabs(b)); };
+	auto closeEnough = [](double a, double b) { return std::fabs(a - b) <= 1e-6 * (1.0 + std::fabs(a) + std::fabs(b)); };
 	std::size_t live = 0;
 	std::unordered_map<std::uint64_t, Cell> want;  // what the cells must hold, derived from the items alone
 	std::unordered_set<std::uint64_t> wantNodeCells;
@@ -327,9 +327,9 @@ std::string ItemIndex::selfCheck() const {
 		}
 		if (c.smallNodes != w.smallNodes) return "a cell's node count is wrong";
 		if (c.all.count != w.all.count || c.withNode.count != w.withNode.count) return "aggregate counts are wrong";
-		if (!near(c.all.area, w.all.area) || !near(c.all.r, w.all.r) || !near(c.all.g, w.all.g) || !near(c.all.b, w.all.b)) return "an aggregate drifted";
-		if (!near(c.withNode.area, w.withNode.area) || !near(c.withNode.r, w.withNode.r) || !near(c.withNode.g, w.withNode.g) ||
-		    !near(c.withNode.b, w.withNode.b))
+		if (!closeEnough(c.all.area, w.all.area) || !closeEnough(c.all.r, w.all.r) || !closeEnough(c.all.g, w.all.g) || !closeEnough(c.all.b, w.all.b)) return "an aggregate drifted";
+		if (!closeEnough(c.withNode.area, w.withNode.area) || !closeEnough(c.withNode.r, w.withNode.r) || !closeEnough(c.withNode.g, w.withNode.g) ||
+		    !closeEnough(c.withNode.b, w.withNode.b))
 			return "a node aggregate drifted";
 	}
 	if (nodeCells_ != wantNodeCells) return "the set of cells with nodes is wrong";
