@@ -74,6 +74,12 @@ public:
 	bool scroll(double notches) noexcept;     // > 0: the wheel turned away from the user (zoom in)
 	bool action(ltl::ui::Action a) noexcept;  // a hotkey
 	bool escape() noexcept;                   // Escape: leaves fullscreen
+#ifdef GEODE_IS_MOBILE
+	// One finger, as the viewer's pointer (screen points). touchBegan says whether the viewer took the finger.
+	bool touchBegan(int id, cocos2d::CCPoint p) noexcept;
+	void touchMoved(int id, cocos2d::CCPoint p) noexcept;
+	void touchEnded(int id, cocos2d::CCPoint p, bool cancelled) noexcept;
+#endif
 	// The viewer covers the whole screen and everything underneath is blocked: no keys and no mouse reach the editor.
 	bool modal() const noexcept;
 
@@ -133,6 +139,9 @@ private:
 	void handleWindowFault();
 
 	bool live() const noexcept;  // the viewer is visible and working
+#ifdef GEODE_IS_MOBILE
+	int m_touchId = -1;          // the finger the viewer is following
+#endif
 	void setTicking(bool on);
 	void syncScreen();
 	void refreshStatus(double nowMs, bool force);

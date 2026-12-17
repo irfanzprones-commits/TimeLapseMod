@@ -21,6 +21,7 @@ namespace {
 // A press the viewer took is never seen by the game, so its release must not be either: this remembers which presses were ours.
 bool g_ownedPress[5] = {};  // indexed by MouseInputData::Button (Left, Right, Middle, Button4, Button5)
 
+#ifndef GEODE_IS_MOBILE
 bool onMouseButton(MouseInputData& d) {
 	auto const index = static_cast<std::size_t>(d.button);
 	if (index >= std::size(g_ownedPress)) return false;
@@ -54,6 +55,8 @@ bool onScroll(double /*xoff*/, double yoff) {
 	ViewerController* const c = ViewerController::current();
 	return c && c->scroll(yoff);  // GLFW: yoff > 0 is the wheel turned away from the user
 }
+
+#endif
 
 // ---- keyboard ---------------------------------------------------------------------------------------------------------
 // While the viewer is fullscreen nothing may reach the editor underneath (Delete, Ctrl+Z, ... would edit the level while it is
@@ -101,6 +104,7 @@ void installViewerInput() noexcept {
 	if (installed) return;
 	installed = true;
 	try {
+#ifndef GEODE_IS_MOBILE
 		// Normal priority: before other mods' late listeners, like any ordinary receiver; a Stop keeps the press from the game.
 		MouseInputEvent().listen([](MouseInputData& d) -> bool {
 			try {
@@ -117,6 +121,8 @@ void installViewerInput() noexcept {
 				return false;
 			}
 		}).leak();
+
+#endif
 
 		KeyboardInputEvent().listen([](KeyboardInputData& d) -> bool {
 			try {

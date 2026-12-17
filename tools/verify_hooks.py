@@ -183,6 +183,8 @@ def read_glue(src_dir):
     methods_members = []
     for path in sorted(glob.glob(os.path.join(src_dir, 'gd', '*.cpp'))):
         src = broma.strip_comments(open(path, encoding='utf-8').read())
+        # Mobile-only blocks are checked by the real Android build; this table is the Windows one. (No nested #if inside them.)
+        src = re.sub(r'^#ifdef GEODE_IS_MOBILE\b.*?^#endif', '', src, flags=re.M | re.S)
         for m in MODIFY_RE.finditer(src):
             end = broma.match_brace(src, m.end() - 1)
             for text, brace in broma.parse_statements(src[m.end():end]):

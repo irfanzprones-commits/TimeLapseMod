@@ -30,6 +30,40 @@ namespace {
 // The controller of the editor that is open (see viewer_controller.hpp). Main thread only.
 ViewerController* s_current = nullptr;
 
+#ifdef GEODE_IS_MOBILE
+// Phones have no mouse: this invisible layer hands fingers to the viewer. It is asked before the editor's and the pause menu's
+// own touch handlers, and lets through every touch the viewer does not want. CCLayer adds and removes it with the scene.
+class TouchCatcher final : public CCLayer {
+public:
+	static TouchCatcher* create() {
+		auto* ret = new (std::nothrow) TouchCatcher();
+		if (ret && ret->init()) {
+			ret->setTouchEnabled(true);
+			ret->autorelease();
+			return ret;
+		}
+		delete ret;
+		return nullptr;
+	}
+	void registerWithTouchDispatcher() override {
+		CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, -1000, true);
+	}
+	bool ccTouchBegan(CCTouch* t, CCEvent*) override {
+		auto* c = ViewerController::current();
+		return c && c->touchBegan(t->getID(), t->getLocation());
+	}
+	void ccTouchMoved(CCTouch* t, CCEvent*) override {
+		if (auto* c = ViewerController::current()) c->touchMoved(t->getID(), t->getLocation());
+	}
+	void ccTouchEnded(CCTouch* t, CCEvent*) override {
+		if (auto* c = ViewerController::current()) c->touchEnded(t->getID(), t->getLocation(), false);
+	}
+	void ccTouchCancelled(CCTouch* t, CCEvent*) override {
+		if (auto* c = ViewerController::current()) c->touchEnded(t->getID(), t->getLocation(), true);
+	}
+};
+#endif
+
 constexpr int kSceneZ = 99990;           // above the editor and its popups: this is an overlay
 constexpr int kMaxFailures = 3;          // consecutive failed frames before the viewer switches itself off
 constexpr double kStatusEveryMs = 100.0; // how often the recorder's figures are read while the viewer is visible
@@ -191,6 +225,11 @@ bool ViewerController::setup() {
 	m_chrome = ChromeNode::create();
 	if (!m_chrome) return false;
 	this->addChild(m_chrome, 1);
+#ifdef GEODE_IS_MOBILE
+	auto* touches = TouchCatcher::create();
+	if (!touches) return false;
+	this->addChild(touches);
+#endif
 	this->setVisible(false);  // a closed viewer costs the scene traversal one branch
 
 	CCSize const win = CCDirector::sharedDirector()->getWinSize();
@@ -267,7 +306,9 @@ void ViewerController::update(float) {
 				m_reload = false;
 				beginOpen();
 			}
+#ifndef GEODE_IS_MOBILE
 			if (!m_win) pollPointer(now);  // with the window open the pointer is the window's, not the game's
+#endif
 			if (auto engine = m_viewer->pollLoading()) adoptEngine(std::move(engine));
 			if (m_layer && m_layer->failed()) {
 				dropPicture();
@@ -482,6 +523,46 @@ bool ViewerController::live() const noexcept {
 bool ViewerController::modal() const noexcept {
 	return live() && m_viewer->mode() == ltl::ui::Mode::Fullscreen;
 }
+
+#ifdef GEODE_IS_MOBILE
+bool ViewerController::touchBegan(int id, CCPoint p) noexcept {
+	try {
+		if (!live()) return false;
+		if (m_touchId != -1) return modal();  // a second finger: ignored, and kept from the editor when fullscreen
+		syncScreen();
+		bool const taken = m_viewer->pointerDown({p.x, p.y}, steadyNowMs()) || modal();
+		if (taken) m_touchId = id;
+		return taken;
+	} catch (std::exception const& e) {
+		fail("touchBegan", e.what());
+	} catch (...) {
+		fail("touchBegan", "unknown exception");
+	}
+	return false;
+}
+
+void ViewerController::touchMoved(int id, CCPoint p) noexcept {
+	try {
+		if (id == m_touchId && live()) m_viewer->pointerMove({p.x, p.y}, steadyNowMs());
+	} catch (...) {
+		fail("touchMoved", "exception");
+	}
+}
+
+void ViewerController::touchEnded(int id, CCPoint p, bool cancelled) noexcept {
+	try {
+		if (id != m_touchId) return;
+		m_touchId = -1;
+		if (!m_viewer) return;
+		double const now = steadyNowMs();
+		if (cancelled) m_viewer->pointerCancel();
+		else m_viewer->pointerUp({p.x, p.y}, now);
+		m_viewer->pointerMove({-1e6, -1e6}, now);  // a lifted finger hovers over nothing
+	} catch (...) {
+		fail("touchEnded", "exception");
+	}
+}
+#endif
 
 bool ViewerController::primaryButton(bool down) noexcept {
 	try {

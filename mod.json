@@ -1,7 +1,8 @@
 {
-	"geode": "6.1.0",
+	"geode": "6.0.0",
 	"gd": {
-		"win": "2.2091"
+		"win": "2.2091",
+		"android": "2.2091"
 	},
 	"version": "v0.0.1-alpha",
 	"id": "irfannazril.level-timelapse",

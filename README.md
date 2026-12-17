@@ -65,6 +65,13 @@ the hooks fire in the game, that cocos2d behaves the way the stand-ins and the g
 ```
 geode build        # or: cmake -B build && cmake --build build --config RelWithDebInfo   (GEODE_SDK must point at Geode 6.0.0)
 ```
+
+### Android
+`mod.json` targets Android 2.2091 too. Locally: set `ANDROID_NDK_ROOT`, run `geode sdk install-binaries -p android64`, then
+`geode build -p android64` (`android32` for 32-bit phones), or run `build_all.bat` for Windows and both Androids. Without a local
+toolchain, push to GitHub: `.github/workflows/build.yml` builds all three and combines them into one `.geode`.
+On a phone, open the viewer with the **Timelapse** button at the top of the editor's pause menu. One finger works like the left mouse
+button. There is no pinch-to-zoom yet. The separate-window setting does nothing on Android.
 Copy the `.geode` into `geode/mods`, start GD 2.2091, open a level in the editor, place / move / delete / paste / undo some objects,
 save, and leave. Expected `[LTL]` log lines: `Level Timelapse P2 loaded`, `editor ENTER`, `recording started: N objects`, and at the end
 `editor CLOSE requested`, `recording ended. Editor-thread cost: ...`, `recording ended. Counts: ...`, `editor EXIT`. The two
