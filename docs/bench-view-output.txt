@@ -1,0 +1,167 @@
+replay view benchmark (full): 50000 objects, scene budget 4.0 ms per frame, frames of 16 simulated ms
+
+== recordings ==
+  [strip, ordinary edits] 50000 objects, 3002 events, 5 keyframes, 0.9 MB, 48963 objects at the end (generated in 54 ms)
+  [block, ordinary edits] 50000 objects, 3002 events, 5 keyframes, 0.8 MB, 50505 objects at the end (generated in 42 ms)
+  [strip, one select-all move] 50000 objects, 3002 events, 5 keyframes, 1.3 MB, 50309 objects at the end (generated in 51 ms)
+  [block, one select-all move] 50000 objects, 3002 events, 5 keyframes, 1.2 MB, 50243 objects at the end (generated in 52 ms)
+  [strip, 2000-event keyframes, select-alls by chance] 50000 objects, 6002 events, 5 keyframes, 1.7 MB, 50373 objects at the end (generated in 76 ms)
+  [block, 2000-event keyframes, select-alls by chance] 50000 objects, 6002 events, 5 keyframes, 2.2 MB, 50881 objects at the end (generated in 92 ms)
+
+== 1. the first picture (frames until the scene is idle after the recording is opened) ==
+  strip, PiP, whole level (cells)       6 frames to a complete picture (  100 ms at 60 fps) | compute   14.53 ms total, worst frame   6.00 ms | port ops       0 | nodes      0 (peak 0), items 50000, cell quads 61, lod 0
+  strip, PiP, zoom 0.15 (boxes)         6 frames to a complete picture (  100 ms at 60 fps) | compute   10.26 ms total, worst frame   4.02 ms | port ops     469 | nodes    469 (peak 469), items 50000, cell quads 0, lod 1
+  strip, PiP, zoom 1.0 (sprites)        6 frames to a complete picture (  100 ms at 60 fps) | compute   10.04 ms total, worst frame   4.02 ms | port ops      49 | nodes     49 (peak 49), items 50000, cell quads 0, lod 2
+  strip, window, zoom 0.25              6 frames to a complete picture (  100 ms at 60 fps) | compute   10.42 ms total, worst frame   4.02 ms | port ops     574 | nodes    574 (peak 574), items 50000, cell quads 0, lod 2
+  block, PiP, whole level (cells)       5 frames to a complete picture (   83 ms at 60 fps) | compute    8.43 ms total, worst frame   6.21 ms | port ops       0 | nodes      0 (peak 0), items 50000, cell quads 1175, lod 0
+  block, PiP, zoom 0.15 (boxes)         6 frames to a complete picture (  100 ms at 60 fps) | compute    9.82 ms total, worst frame   4.27 ms | port ops    3456 | nodes   3456 (peak 3456), items 50000, cell quads 0, lod 1
+  block, PiP, zoom 1.0 (sprites)        6 frames to a complete picture (  100 ms at 60 fps) | compute    9.99 ms total, worst frame   4.02 ms | port ops     100 | nodes    100 (peak 100), items 50000, cell quads 0, lod 2
+  block, window, zoom 0.25 (sprites)    6 frames to a complete picture (  100 ms at 60 fps) | compute   10.12 ms total, worst frame   4.04 ms | port ops    5148 | nodes   5148 (peak 5148), items 50000, cell quads 0, lod 2
+  block, window, zoom 0.12 (boxes, cap)    6 frames to a complete picture (  100 ms at 60 fps) | compute    9.47 ms total, worst frame   4.15 ms | port ops   12000 | nodes  12000 (peak 12000), items 50000, cell quads 395, lod 1
+  block, window, zoom 0.075 (cap)       5 frames to a complete picture (   83 ms at 60 fps) | compute    6.47 ms total, worst frame   4.17 ms | port ops       0 | nodes      0 (peak 0), items 50000, cell quads 2268, lod 0
+  block, STRESS 2x window, zoom 0.12    5 frames to a complete picture (   83 ms at 60 fps) | compute    7.69 ms total, worst frame   4.27 ms | port ops   12000 | nodes  12000 (peak 12000), items 50000, cell quads 759, lod 1
+
+== 2. playing (camera follows the edits; ordinary edits, no select-all) ==
+  --- strip, PiP: speed 1x, viewport 284x160, 104 events applied, scene ops 7873, port ops 6852, max backlog 0, max nodes 1001
+  playing                             3000 frames | frame mean   0.037  p50   0.048  p95   0.068  p99   0.090  max   2.022 ms
+                                                  | engine mean   0.000  p50   0.000  p95   0.000  p99   0.012  max   0.044 ms
+                                                  | scene  mean   0.036  p50   0.048  p95   0.065  p99   0.084  max   2.020 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #1690: 2.02 ms (engine 0.00, scene 2.02), events so far 61, ops 0, backlog 0, nodes 0, items 50026, cell quads 63, zoom 0.020, lod 0
+                                                  | slow frame #2529: 0.43 ms (engine 0.00, scene 0.43), events so far 90, ops 0, backlog 0, nodes 0, items 50025, cell quads 60, zoom 0.020, lod 0
+                                                  | slow frame #25: 0.23 ms (engine 0.00, scene 0.23), events so far 1, ops 427, backlog 0, nodes 273, items 50000, cell quads 0, zoom 0.281, lod 2
+  --- strip, PiP: speed 16x, viewport 284x160, 1679 events applied, scene ops 15609, port ops 0, max backlog 0, max nodes 0
+  playing                             3000 frames | frame mean   0.033  p50   0.045  p95   0.075  p99   0.093  max   0.823 ms
+                                                  | engine mean   0.003  p50   0.000  p95   0.011  p99   0.020  max   0.681 ms
+                                                  | scene  mean   0.029  p50   0.044  p95   0.064  p99   0.080  max   0.404 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #2152: 0.82 ms (engine 0.68, scene 0.14), events so far 1201, ops 24, backlog 0, nodes 0, items 49669, cell quads 82, zoom 0.020, lod 0
+                                                  | slow frame #739: 0.68 ms (engine 0.68, scene 0.00), events so far 407, ops 0, backlog 0, nodes 0, items 49839, cell quads 70, zoom 0.020, lod 0
+                                                  | slow frame #2138: 0.41 ms (engine 0.01, scene 0.40), events so far 1192, ops 4, backlog 0, nodes 0, items 49674, cell quads 82, zoom 0.020, lod 0
+  --- strip, PiP: speed 64x, viewport 284x160, 3001 events applied, scene ops 27333, port ops 0, max backlog 0, max nodes 0
+  playing                             1326 frames | frame mean   0.069  p50   0.066  p95   0.098  p99   0.118  max   0.750 ms
+                                                  | engine mean   0.010  p50   0.009  p95   0.022  p99   0.037  max   0.118 ms
+                                                  | scene  mean   0.058  p50   0.056  p95   0.079  p99   0.092  max   0.738 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #657: 0.75 ms (engine 0.01, scene 0.74), events so far 1468, ops 29, backlog 0, nodes 0, items 49586, cell quads 89, zoom 0.020, lod 0
+                                                  | slow frame #461: 0.22 ms (engine 0.12, scene 0.10), events so far 1025, ops 39, backlog 0, nodes 0, items 49667, cell quads 79, zoom 0.020, lod 0
+                                                  | slow frame #687: 0.20 ms (engine 0.10, scene 0.09), events so far 1537, ops 72, backlog 0, nodes 0, items 49569, cell quads 90, zoom 0.020, lod 0
+  --- strip, window: speed 16x, viewport 569x320, 1679 events applied, scene ops 15095, port ops 0, max backlog 0, max nodes 0
+  playing                             3000 frames | frame mean   0.023  p50   0.030  p95   0.054  p99   0.072  max   0.711 ms
+                                                  | engine mean   0.003  p50   0.000  p95   0.010  p99   0.016  max   0.096 ms
+                                                  | scene  mean   0.020  p50   0.029  p95   0.045  p99   0.058  max   0.699 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #1198: 0.71 ms (engine 0.01, scene 0.70), events so far 670, ops 8, backlog 0, nodes 0, items 49774, cell quads 141, zoom 0.020, lod 0
+                                                  | slow frame #1: 0.41 ms (engine 0.00, scene 0.41), events so far 1, ops 1, backlog 0, nodes 0, items 50000, cell quads 102, zoom 0.023, lod 0
+                                                  | slow frame #1202: 0.18 ms (engine 0.01, scene 0.16), events so far 671, ops 17, backlog 0, nodes 0, items 49774, cell quads 141, zoom 0.020, lod 0
+  --- block, PiP: speed 16x, viewport 284x160, 1695 events applied, scene ops 9399, port ops 0, max backlog 0, max nodes 0
+  playing                             3000 frames | frame mean   0.066  p50   0.006  p95   0.162  p99   0.189  max   1.018 ms
+                                                  | engine mean   0.005  p50   0.001  p95   0.016  p99   0.024  max   0.305 ms
+                                                  | scene  mean   0.061  p50   0.005  p95   0.149  p99   0.171  max   0.657 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #2693: 1.02 ms (engine 0.31, scene 0.66), events so far 1532, ops 917, backlog 0, nodes 0, items 50534, cell quads 1209, zoom 0.021, lod 0
+                                                  | slow frame #1: 0.38 ms (engine 0.01, scene 0.37), events so far 1, ops 5, backlog 0, nodes 0, items 50000, cell quads 1175, zoom 0.023, lod 0
+                                                  | slow frame #914: 0.35 ms (engine 0.12, scene 0.24), events so far 513, ops 17, backlog 0, nodes 0, items 49908, cell quads 1186, zoom 0.021, lod 0
+  --- block, window: speed 16x, viewport 569x320, 1695 events applied, scene ops 9399, port ops 0, max backlog 0, max nodes 0
+  playing                             3000 frames | frame mean   0.068  p50   0.007  p95   0.168  p99   0.198  max   0.942 ms
+                                                  | engine mean   0.004  p50   0.000  p95   0.016  p99   0.025  max   0.304 ms
+                                                  | scene  mean   0.064  p50   0.005  p95   0.154  p99   0.176  max   0.584 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #2693: 0.94 ms (engine 0.30, scene 0.58), events so far 1532, ops 917, backlog 0, nodes 0, items 50534, cell quads 1216, zoom 0.034, lod 0
+                                                  | slow frame #1: 0.39 ms (engine 0.01, scene 0.38), events so far 1, ops 5, backlog 0, nodes 0, items 50000, cell quads 1175, zoom 0.046, lod 0
+                                                  | slow frame #2697: 0.35 ms (engine 0.15, scene 0.19), events so far 1536, ops 1, backlog 0, nodes 0, items 50527, cell quads 1218, zoom 0.032, lod 0
+  --- block, window: speed 64x, viewport 569x320, 3001 events applied, scene ops 16391, port ops 0, max backlog 0, max nodes 0
+  playing                             1331 frames | frame mean   0.208  p50   0.183  p95   0.394  p99   0.478  max   1.050 ms
+                                                  | engine mean   0.018  p50   0.014  p95   0.041  p99   0.064  max   0.230 ms
+                                                  | scene  mean   0.190  p50   0.166  p95   0.359  p99   0.443  max   1.009 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #1316: 1.05 ms (engine 0.23, scene 0.78), events so far 2971, ops 354, backlog 0, nodes 0, items 50522, cell quads 1258, zoom 0.026, lod 0
+                                                  | slow frame #141: 1.02 ms (engine 0.01, scene 1.01), events so far 322, ops 11, backlog 0, nodes 0, items 49972, cell quads 1183, zoom 0.036, lod 0
+                                                  | slow frame #674: 0.95 ms (engine 0.23, scene 0.67), events so far 1535, ops 935, backlog 0, nodes 0, items 50528, cell quads 1215, zoom 0.035, lod 0
+
+== 3. panning a free camera over the level ==
+  --- strip, PiP, smooth: zoom 1, 40 units/frame (9 screens/s), viewport 284x160, port ops 20314, max backlog 0, max nodes 175; after the last move: 1 frames to idle
+  panning                             1500 frames | frame mean   0.002  p50   0.001  p95   0.002  p99   0.002  max   0.043 ms
+                                                  | engine mean   0.000  p50   0.000  p95   0.000  p99   0.000  max   0.001 ms
+                                                  | scene  mean   0.001  p50   0.001  p95   0.002  p99   0.002  max   0.042 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #1065: 0.04 ms (engine 0.00, scene 0.04), events so far 0, ops 28, backlog 0, nodes 154, items 50000, cell quads 0, zoom 1.000, lod 2
+                                                  | slow frame #744: 0.04 ms (engine 0.00, scene 0.04), events so far 0, ops 35, backlog 0, nodes 126, items 50000, cell quads 0, zoom 1.000, lod 2
+                                                  | slow frame #73: 0.03 ms (engine 0.00, scene 0.03), events so far 0, ops 7, backlog 0, nodes 126, items 50000, cell quads 0, zoom 1.000, lod 2
+  --- strip, PiP, fast: zoom 1, 400 units/frame (88 screens/s), viewport 284x160, port ops 81044, max backlog 0, max nodes 175; after the last move: 1 frames to idle
+  panning                              600 frames | frame mean   0.008  p50   0.007  p95   0.009  p99   0.035  max   0.068 ms
+                                                  | engine mean   0.000  p50   0.000  p95   0.000  p99   0.000  max   0.055 ms
+                                                  | scene  mean   0.007  p50   0.007  p95   0.009  p99   0.026  max   0.049 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #125: 0.07 ms (engine 0.05, scene 0.01), events so far 0, ops 175, backlog 0, nodes 140, items 50000, cell quads 0, zoom 1.000, lod 2
+                                                  | slow frame #588: 0.05 ms (engine 0.00, scene 0.05), events so far 0, ops 175, backlog 0, nodes 126, items 50000, cell quads 0, zoom 1.000, lod 2
+                                                  | slow frame #50: 0.04 ms (engine 0.00, scene 0.04), events so far 0, ops 147, backlog 0, nodes 154, items 50000, cell quads 0, zoom 1.000, lod 2
+  --- strip, window, zoomed out: zoom 0.25, 160 units/frame (4 screens/s), viewport 569x320, port ops 31913, max backlog 0, max nodes 882; after the last move: 1 frames to idle
+  panning                              600 frames | frame mean   0.006  p50   0.006  p95   0.008  p99   0.011  max   0.045 ms
+                                                  | engine mean   0.000  p50   0.000  p95   0.000  p99   0.000  max   0.001 ms
+                                                  | scene  mean   0.006  p50   0.006  p95   0.008  p99   0.011  max   0.045 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #583: 0.05 ms (engine 0.00, scene 0.05), events so far 0, ops 49, backlog 0, nodes 742, items 50000, cell quads 0, zoom 0.250, lod 2
+                                                  | slow frame #0: 0.03 ms (engine 0.00, scene 0.03), events so far 0, ops 21, backlog 0, nodes 595, items 50000, cell quads 0, zoom 0.250, lod 2
+                                                  | slow frame #11: 0.03 ms (engine 0.00, scene 0.03), events so far 0, ops 56, backlog 0, nodes 728, items 50000, cell quads 0, zoom 0.250, lod 2
+  --- block, window, zoom 0.25 (sprites): zoom 0.25, 40 units/frame (1 screens/s), viewport 569x320, port ops 129623, max backlog 0, max nodes 8972; after the last move: 1 frames to idle
+  panning                              800 frames | frame mean   0.020  p50   0.018  p95   0.044  p99   0.060  max   0.152 ms
+                                                  | engine mean   0.000  p50   0.000  p95   0.000  p99   0.001  max   0.001 ms
+                                                  | scene  mean   0.019  p50   0.018  p95   0.044  p99   0.060  max   0.151 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #28: 0.15 ms (engine 0.00, scene 0.15), events so far 0, ops 358, backlog 0, nodes 8133, items 50000, cell quads 0, zoom 0.250, lod 2
+                                                  | slow frame #222: 0.15 ms (engine 0.00, scene 0.15), events so far 0, ops 509, backlog 0, nodes 8241, items 50000, cell quads 0, zoom 0.250, lod 2
+                                                  | slow frame #524: 0.10 ms (engine 0.00, scene 0.10), events so far 0, ops 687, backlog 0, nodes 7695, items 50000, cell quads 0, zoom 0.250, lod 2
+  --- block, window, zoom 0.12 (boxes, cap): zoom 0.12, 40 units/frame (1 screens/s), viewport 569x320, port ops 107502, max backlog 0, max nodes 12000; after the last move: 1 frames to idle
+  panning                              800 frames | frame mean   0.216  p50   0.221  p95   0.409  p99   1.024  max   2.041 ms
+                                                  | engine mean   0.000  p50   0.000  p95   0.001  p99   0.002  max   0.002 ms
+                                                  | scene  mean   0.215  p50   0.220  p95   0.407  p99   1.023  max   2.040 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #265: 2.04 ms (engine 0.00, scene 2.04), events so far 0, ops 320, backlog 0, nodes 12000, items 50000, cell quads 224, zoom 0.120, lod 1
+                                                  | slow frame #82: 1.50 ms (engine 0.00, scene 1.50), events so far 0, ops 474, backlog 0, nodes 12000, items 50000, cell quads 151, zoom 0.120, lod 1
+                                                  | slow frame #469: 1.24 ms (engine 0.00, scene 1.24), events so far 0, ops 0, backlog 0, nodes 12000, items 50000, cell quads 0, zoom 0.120, lod 1
+  --- block, STRESS 2x window, zoom 0.12: zoom 0.12, 40 units/frame (0 screens/s), viewport 1138x640, port ops 71208, max backlog 0, max nodes 12000; after the last move: 1 frames to idle
+  panning                              800 frames | frame mean   0.341  p50   0.350  p95   0.451  p99   0.475  max   0.615 ms
+                                                  | engine mean   0.000  p50   0.000  p95   0.001  p99   0.001  max   0.046 ms
+                                                  | scene  mean   0.341  p50   0.350  p95   0.450  p99   0.474  max   0.614 ms
+                                                  | frames over 16.7 ms: 0 (0.00 %), over 33 ms: 0
+                                                  | slow frame #524: 0.62 ms (engine 0.00, scene 0.61), events so far 0, ops 0, backlog 0, nodes 12000, items 50000, cell quads 547, zoom 0.120, lod 1
+                                                  | slow frame #0: 0.59 ms (engine 0.00, scene 0.59), events so far 0, ops 0, backlog 0, nodes 12000, items 50000, cell quads 759, zoom 0.120, lod 1
+                                                  | slow frame #525: 0.58 ms (engine 0.00, scene 0.58), events so far 0, ops 0, backlog 0, nodes 12000, items 50000, cell quads 569, zoom 0.120, lod 1
+
+== 4. one event that moves every object (select all, move), played at 1x ==
+  (strip: the spike is at recording time 2549684 ms)
+  strip, PiP, whole level (cells)    engine tick   7.41 ms (frame  12.36 ms) | then   3 frames to idle, sum   22.42 ms, worst  12.36 ms, max ops/frame 50244, max backlog 45161, port ops 0, nodes 0
+  strip, PiP, zoom 0.15 (boxes)      engine tick   7.10 ms (frame  12.03 ms) | then   3 frames to idle, sum   18.30 ms, worst  12.03 ms, max ops/frame 51700, max backlog 46945, port ops 441, nodes 453
+  strip, PiP, zoom 1.0 (sprites)     engine tick   7.01 ms (frame  11.88 ms) | then   3 frames to idle, sum   17.69 ms, worst  11.88 ms, max ops/frame 52708, max backlog 46314, port ops 84, nodes 85
+  (block: the spike is at recording time 1967265 ms)
+  block, PiP, whole level (cells)    engine tick   8.57 ms (frame  14.16 ms) | then   2 frames to idle, sum   21.35 ms, worst  14.16 ms, max ops/frame 27508, max backlog 21984, port ops 0, nodes 0
+  block, window, zoom 0.25 (sprites) engine tick   8.45 ms (frame  13.61 ms) | then   3 frames to idle, sum   21.24 ms, worst  13.61 ms, max ops/frame 39300, max backlog 44039, port ops 4786, nodes 4909
+  block, window, zoom 0.12 (cap)     engine tick   8.75 ms (frame  14.07 ms) | then   3 frames to idle, sum   20.14 ms, worst  14.07 ms, max ops/frame 30996, max backlog 32878, port ops 12240, nodes 12000
+
+== 5. seeking (the scrubber: random positions, each followed by frames until the picture is complete) ==
+  strip, PiP, whole level (cells)    100 seeks | seek call mean  12.833  p50  11.508  p95  27.131  p99  36.905  max  58.956 ms
+                                              | frames to a complete picture: mean 4.7, p95 8, max 9; worst single frame after the seek: p95 12.86 ms, max 15.64 ms
+                                              | seek call + compute of those frames: mean  31.622  p50  28.095  p95  63.682  p99  78.985  max 102.039 ms
+  strip, PiP, zoom 0.15 (boxes)      100 seeks | seek call mean  10.163  p50  10.074  p95  18.874  p99  28.141  max  30.396 ms
+                                              | frames to a complete picture: mean 4.0, p95 7, max 8; worst single frame after the seek: p95 6.91 ms, max 7.41 ms
+                                              | seek call + compute of those frames: mean  20.141  p50  20.585  p95  40.041  p99  62.932  max  63.368 ms
+  strip, PiP, follows edits          100 seeks | seek call mean   9.925  p50   9.060  p95  20.684  p99  23.899  max  24.976 ms
+                                              | frames to a complete picture: mean 3.5, p95 6, max 8; worst single frame after the seek: p95 11.91 ms, max 12.94 ms
+                                              | seek call + compute of those frames: mean  24.130  p50  22.662  p95  52.261  p99  56.173  max  57.709 ms
+  block, window, zoom 0.12 (cap)     100 seeks | seek call mean  12.037  p50   9.045  p95  26.707  p99  34.445  max  34.731 ms
+                                              | frames to a complete picture: mean 3.9, p95 7, max 7; worst single frame after the seek: p95 5.83 ms, max 6.72 ms
+                                              | seek call + compute of those frames: mean  20.484  p50  16.707  p95  44.235  p99  51.234  max  52.345 ms
+
+== 6. a paused replay ==
+  paused, nothing moving, 50,000 objects in the level: 2000 frames, port ops 0 | frame mean   0.000  p50   0.000  p95   0.000  p99   0.000  max   0.037 ms
+
+== 7. memory (this process's heap, not the game's) ==
+  sizeof(Item) = 96 bytes (the view's record of one object; 50,000 of them = 4.6 MB), sizeof(ObjectVisual) = 64 bytes
+  50,000-object strip at zoom 1.0: the engine (timeline + the level's state + its keyframe cache) 11.5 MB; the view (50000 items, 112 nodes, the port's table) 9.7 MB
+
+done.
+
+real	0m12.730s
+user	0m12.600s
+sys	0m0.048s
