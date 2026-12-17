@@ -1,0 +1,36 @@
+name: Build Geode Mod (Windows only)
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # No "bindings:" / "bindings-ref:" override on purpose: the mod is built with the
+      # bindings that ship with the Geode SDK release, so the SDK and the bindings always match.
+      # (bindings "main" is newer than SDK v6.0.0 and its 2.2091 files currently do not compile.)
+      - name: Build Geode mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          sdk: latest
+          target: Win64
+
+      - name: Upload .geode
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.build.outputs.build-output }}
+          archive: false
