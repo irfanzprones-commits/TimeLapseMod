@@ -30,3 +30,14 @@
 #include <Geode/loader/ModEvent.hpp>
 #include <Geode/modify/Modify.hpp>
 #include <Geode/binding/gd_classes.hpp>  // generated
+
+// utils/cocos.hpp:1487-1577 (geode::cocos::CCMenuItemExt::createSpriteExtra) and utils/file.hpp:294 (openFolder)
+namespace asp::fs { class PathView { public: PathView(const std::string&); PathView(const char*); PathView(std::string_view); }; }
+namespace geode::cocos {
+struct CCMenuItemExt {
+	static CCMenuItemSpriteExtra* createSpriteExtra(cocos2d::CCNode* normalSprite, std::function<void(CCMenuItemSpriteExtra*)> callback);
+};
+}
+namespace geode::utils::file {
+bool openFolder(asp::fs::PathView path);
+}

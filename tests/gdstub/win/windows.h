@@ -156,3 +156,33 @@ extern "C" BOOL TrackMouseEvent(TRACKMOUSEEVENT* lpEventTrack);
 extern "C" BOOL ScreenToClient(HWND hWnd, POINT* lpPoint);
 extern "C" BOOL SetWindowTextW(HWND hWnd, const wchar_t* lpString);
 extern "C" int MultiByteToWideChar(UINT CodePage, DWORD dwFlags, const char* lpMultiByteStr, int cbMultiByte, wchar_t* lpWideCharStr, int cchWideChar);
+
+// src/core/video/process.cpp (Windows branch): running ffmpeg / curl / tar without a console window, a pipe to the child's standard input.
+// Declarations as in the Windows SDK: processthreadsapi.h (CreateProcessW, TerminateProcess, GetExitCodeProcess, STARTUPINFOW,
+// PROCESS_INFORMATION), namedpipeapi.h (CreatePipe), handleapi.h (SetHandleInformation), synchapi.h (WaitForSingleObject), fileapi.h (WriteFile).
+typedef struct _SECURITY_ATTRIBUTES { DWORD nLength; void* lpSecurityDescriptor; BOOL bInheritHandle; } SECURITY_ATTRIBUTES;
+typedef struct _STARTUPINFOW {
+	DWORD cb; wchar_t* lpReserved; wchar_t* lpDesktop; wchar_t* lpTitle; DWORD dwX; DWORD dwY; DWORD dwXSize; DWORD dwYSize;
+	DWORD dwXCountChars; DWORD dwYCountChars; DWORD dwFillAttribute; DWORD dwFlags; unsigned short wShowWindow; unsigned short cbReserved2;
+	unsigned char* lpReserved2; HANDLE hStdInput; HANDLE hStdOutput; HANDLE hStdError;
+} STARTUPINFOW;
+typedef struct _PROCESS_INFORMATION { HANDLE hProcess; HANDLE hThread; DWORD dwProcessId; DWORD dwThreadId; } PROCESS_INFORMATION;
+#define TRUE 1
+#define FALSE 0
+#define HANDLE_FLAG_INHERIT   0x00000001
+#define STARTF_USESTDHANDLES  0x00000100
+#define CREATE_NO_WINDOW      0x08000000
+#define CREATE_ALWAYS         2
+#define OPEN_EXISTING         3
+#define FILE_ATTRIBUTE_NORMAL 0x00000080
+#define WAIT_OBJECT_0         0x00000000L
+#define CP_UTF8               65001
+extern "C" BOOL CreatePipe(HANDLE* hReadPipe, HANDLE* hWritePipe, SECURITY_ATTRIBUTES* lpPipeAttributes, DWORD nSize);
+extern "C" BOOL SetHandleInformation(HANDLE hObject, DWORD dwMask, DWORD dwFlags);
+extern "C" BOOL CreateProcessW(const wchar_t* lpApplicationName, wchar_t* lpCommandLine, SECURITY_ATTRIBUTES* lpProcessAttributes,
+                               SECURITY_ATTRIBUTES* lpThreadAttributes, BOOL bInheritHandles, DWORD dwCreationFlags, void* lpEnvironment,
+                               const wchar_t* lpCurrentDirectory, STARTUPINFOW* lpStartupInfo, PROCESS_INFORMATION* lpProcessInformation);
+extern "C" DWORD WaitForSingleObject(HANDLE hHandle, DWORD dwMilliseconds);
+extern "C" BOOL GetExitCodeProcess(HANDLE hProcess, DWORD* lpExitCode);
+extern "C" BOOL TerminateProcess(HANDLE hProcess, UINT uExitCode);
+extern "C" BOOL WriteFile(HANDLE hFile, const void* lpBuffer, DWORD nNumberOfBytesToWrite, DWORD* lpNumberOfBytesWritten, void* lpOverlapped);

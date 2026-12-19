@@ -70,6 +70,14 @@ ltl_target_options(ltl_bench_replay)
 
 # Phase 5: the view suite (spatial index, level of detail, scene controller, camera, highlights, synthetic recordings; the fuzz
 # oracles run the whole engine -> view chain against a counting port) and its benchmark
+# Phase 8: the video export core (options, frame plan, helper programs, the encoder). Its tests start the real curl, tar and ffmpeg when
+# they are installed and skip those checks when not.
+file(GLOB LTL_VIDEO_SOURCES CONFIGURE_DEPENDS ${LTL_SRC}/core/video/*.cpp)
+file(GLOB LTL_VIDEO_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/video/*.cpp)
+add_executable(ltl_video_tests ${LTL_VIDEO_TESTS} ${CMAKE_CURRENT_LIST_DIR}/format/test_main.cpp ${LTL_CORE_SOURCES} ${LTL_REPLAY_SOURCES} ${LTL_VIDEO_SOURCES} ${LTL_SRC}/core/store/sha256.cpp)
+target_link_libraries(ltl_video_tests PRIVATE Threads::Threads)
+ltl_target_options(ltl_video_tests)
+
 file(GLOB LTL_VIEW_SOURCES CONFIGURE_DEPENDS ${LTL_SRC}/core/view/*.cpp)
 file(GLOB LTL_VIEW_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/view/*.cpp)
 add_executable(ltl_view_tests ${LTL_VIEW_TESTS} ${CMAKE_CURRENT_LIST_DIR}/format/test_main.cpp ${LTL_CORE_SOURCES} ${LTL_REC_SOURCES} ${LTL_STORE_SOURCES} ${LTL_REPLAY_SOURCES} ${LTL_VIEW_SOURCES})
@@ -102,6 +110,7 @@ add_test(NAME rec COMMAND ltl_rec_tests)
 add_test(NAME store COMMAND ltl_store_tests)
 add_test(NAME replay COMMAND ltl_replay_tests)
 add_test(NAME view COMMAND ltl_view_tests)
+add_test(NAME video COMMAND ltl_video_tests)
 add_test(NAME ui COMMAND ltl_ui_tests)
 add_test(NAME p0_core COMMAND ltl_p0_core)
 add_test(NAME p0_plan COMMAND ltl_p0_plan)

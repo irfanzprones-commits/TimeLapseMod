@@ -9,7 +9,7 @@
 #   tests/build_tests.sh cxx20      C++20: exercises the std::expected fallback shim
 # An optional 2nd argument filters the format, recorder, storage, replay, view and ui suites by test-name substring
 # (the replay suite also accepts alternatives: "a_hub|a_viewer").
-# LTL_SUITES="view replay" runs only those suites (p0 format rec store replay view ui); default: all.
+# LTL_SUITES="view replay" runs only those suites (p0 format rec store replay view video ui); default: all.
 # LTL_FUZZ_SCALE=n multiplies the number of random runs of the replay, view and ui suites (LTL_FUZZ_ONLY=seed repeats one).
 set -e
 cd "$(dirname "$0")/.."
@@ -63,6 +63,13 @@ if want view; then
 	g++ $FLAGS $WARN -Isrc -Itests/format -Itests/rec -Itests/store -Itests/replay -Itests/view tests/view/*.cpp tests/format/test_main.cpp \
 		src/core/*.cpp src/core/gdtl/*.cpp src/core/rec/*.cpp src/core/store/*.cpp src/core/replay/*.cpp src/core/view/*.cpp -o "$OUT/view"
 	"$OUT/view" ${2:+"$2"}
+fi
+
+if want video; then
+	echo "== Video export suite ($MODE)"
+	g++ $FLAGS $WARN -Isrc -Itests/format tests/video/*.cpp tests/format/test_main.cpp \
+		src/core/*.cpp src/core/gdtl/*.cpp src/core/store/sha256.cpp src/core/replay/timeline.cpp src/core/replay/warp.cpp src/core/video/*.cpp -pthread -o "$OUT/video"
+	"$OUT/video" ${2:+"$2"}
 fi
 
 if want ui; then

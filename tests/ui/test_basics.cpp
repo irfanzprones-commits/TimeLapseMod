@@ -242,7 +242,7 @@ TEST(hotkey_table_has_one_entry_per_action_in_action_order) {
 }
 
 TEST(the_live_and_loop_actions_have_their_settings_and_default_keys) {
-	CHECK_EQ(kActionCount, std::size_t{16});
+	CHECK_EQ(kActionCount, std::size_t{17});
 	const HotkeyDef& live = hotkeyFor(Action::GoLive);
 	CHECK_EQ(std::string(live.settingKey), "key-go-live");
 	CHECK_EQ(std::string(live.defaultBind), "Alt+L");

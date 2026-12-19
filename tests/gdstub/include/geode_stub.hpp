@@ -54,25 +54,44 @@ using Setting = SettingV3;  // loader/Setting.hpp:6
 class BoolSettingV3 final : public SettingV3 {    // :403 (SettingBaseValueV3<bool>)
 public:
 	bool getValue() const;
+	void setValue(bool value);                      // :304 (SettingBaseValueV3::setValue(V))
 };
 class IntSettingV3 final : public SettingV3 {     // :421 (SettingBaseValueV3<int64_t>)
 public:
 	std::int64_t getValue() const;
+	void setValue(std::int64_t value);
 };
 class FloatSettingV3 final : public SettingV3 {   // :450 (SettingBaseValueV3<double>)
 public:
 	double getValue() const;
+	void setValue(double value);
 };
 class StringSettingV3 final : public SettingV3 {  // :479
 public:
 	ZStringView getValue() const;                   // :490
+	void setValue(std::string_view value);          // (ValueAssignType of StringSettingV3 is std::string_view)
 };
 
-// platform/platform.hpp:249-255
+// platform/platform.hpp:249-255 (typeinfo_pointer_cast); typeinfo_cast is the platform's checked downcast (platform/windows.hpp)
 namespace cast {
 template <class T, class U>
 std::shared_ptr<T> typeinfo_pointer_cast(std::shared_ptr<U> const& r) noexcept;
+template <class T, class U>
+T typeinfo_cast(U* base);
 }
+
+// utils/cocos.hpp:274-352 (Ref: keeps a cocos object alive; converts to the pointer; data() gives it)
+template <class T>
+class Ref final {
+public:
+	Ref() = default;
+	Ref(T* obj) : m_obj(obj) {}
+	T* data() const { return m_obj; }
+	operator T*() const { return m_obj; }
+	T* operator->() const { return m_obj; }
+private:
+	T* m_obj = nullptr;
+};
 
 class Mod {
 public:

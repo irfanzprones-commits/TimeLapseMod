@@ -218,7 +218,7 @@ TEST(the_defaults_are_the_designed_ones) {
 	CHECK_EQ(s.liveCatchUpSpeed, 32.0);  // catch up at 32x ...
 	CHECK_EQ(s.liveLagSeconds, 1.0);     // ... then follow about a second behind
 	CHECK_EQ(s.liveMemoryMb, 256);
-	CHECK_EQ(s.maxNodes, 12000);
+	CHECK_EQ(s.maxNodes, 60000);
 	CHECK_EQ(s.frameBudgetMs, 4.0);
 }
 
@@ -279,10 +279,10 @@ TEST(default_settings_give_the_defaults_of_the_modules) {
 	}
 	{
 		const view::ViewConfig want, got = viewConfig(s);
-		CHECK_EQ(got.scene.maxNodes, want.scene.maxNodes);
+		CHECK_EQ(got.scene.maxNodes, 60000u);
 		CHECK_EQ(got.scene.frameBudgetMs, want.scene.frameBudgetMs);
-		CHECK_EQ(got.scene.boxBelowPx, want.scene.boxBelowPx);
-		CHECK_EQ(got.scene.cellBelowPx, want.scene.cellBelowPx);
+		CHECK_EQ(got.scene.boxBelowPx, 0.0);  // the game draws real sprites at every zoom
+		CHECK_EQ(got.scene.cellBelowPx, 0.0);
 		CHECK(got.camera.mode == want.camera.mode);
 		CHECK(got.camera.mode == view::CameraMode::FollowEdits);
 		CHECK_EQ(got.camera.smoothingMs, want.camera.smoothingMs);

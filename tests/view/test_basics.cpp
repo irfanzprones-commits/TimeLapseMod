@@ -152,7 +152,7 @@ TEST(the_special_channel_strings_are_read_and_ks38_wins_over_them) {
 TEST(the_light_background_follows_the_background_unless_the_level_sets_it) {
 	ColorTable t;
 	t.load({{"kS38", "1_0_2_0_3_0_6_1000"}});
-	CHECK(t.resolve(1007) == (Rgb{77, 77, 77}));  // 30 % of the way to white
+	CHECK(t.resolve(1007) == (Rgb{125, 255, 0}));  // on a black background the game shows player 1's colour
 	t.load({{"kS38", "1_0_2_0_3_0_6_1000|1_1_2_2_3_3_6_1007"}});
 	CHECK(t.resolve(1007) == (Rgb{1, 2, 3}));
 }
