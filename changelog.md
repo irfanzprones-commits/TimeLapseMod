@@ -1,3 +1,28 @@
+
+v0.0.2-alpha
+
+None of this has been run inside Geometry Dash yet. Like v0.0.1-alpha, all changes were verified with automated tests and header/binding checks rather than live gameplay.
+
+Visuals & Rendering
+
+• Changed the viewer to draw objects the way the editor does: the game's own sprites, detail layers and extra pieces (such as the eyes and teeth of monsters), glow, colour channels with opacity and blending, per-object hue/saturation/brightness, player colours, and the light background colour.
+• Added the editor's background, ground and grid to the viewer, with two new settings to switch the background and the grid and ground off.
+• Raised the default node cap from 12,000 to 60,000 objects drawn at once (range 1,000 to 100,000).
+• Fixed objects that are black or light blue by default coming out white; they now take their default colour channel.
+• Fixed every object turning into a plain coloured block when zooming out; real sprites are now drawn at every zoom level.
+
+Video Export & FFmpeg
+
+• Added video export through FFmpeg. The new Export button (or Alt+E) opens an export window with area selection (drag over the editor), trimming by timestamps such as 0:34-1:23, skipping idle time, and a progress window with Cancel.
+• Added FFmpeg handling: use your own ffmpeg.exe, or let the mod download it with curl (HTTPS only, and the file is kept only if its SHA-256 checksum matches). A failed export writes ffmpeg/last-export.log.
+
+Settings, Hotkeys & Fixes
+
+• Added 13 settings for the editor look and export (codec, resolution, frame rate, quality, preset, speed, idle skipping, end hold, FFmpeg path and download, export folder). There are now 41 settings and 17 hotkeys.
+• Fixed a Windows build error: near and far are macros in the Windows headers, so two variables with those names stopped the build; they have been renamed.
+• Known unchecked areas: In-game visual accuracy of the new rendering, export window layout, area drag behavior, FFmpeg download flow, and export performance/speed.
+
+
 # v0.0.1-alpha
 
 First public alpha. It was built in seven phases, listed here newest first. **None of it has been run inside Geometry Dash yet.** Everything below was checked with automated tests, with tools that compare the code against the real Geode 6.0.0 headers and the GD 2.2091 bindings, and with stand-ins for the game. Treat each in-game behaviour as unproven until you have tried it.
