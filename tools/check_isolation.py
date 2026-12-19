@@ -6,7 +6,7 @@ The Phase 5 requirement is that replaying cannot disturb the editor or the level
 behaves, but the static half of that promise can be checked, and this script checks it:
 
   1. The replay glue (src/gd/replay_layer.*, src/gd/selftest_p5.*) names NO class of the game except the ones in ALLOWED_GAME_CLASSES
-     (today: ObjectToolbox, which is only asked which sprite frame an object type has). The names come from the real
+     (today: none - what the game says about an object type comes through src/gd/object_book.*, see 7). The names come from the real
      bindings (GeometryDash.bro): every class declared there is a game class, so a LevelEditorLayer, a GameObject, an EditorUI, a
      GJGameLevel ... anywhere in the code (comments and strings are ignored) is a failure. The replay layer therefore holds no
      pointer to anything of the editor and cannot read or write a level object.
@@ -42,7 +42,7 @@ import broma  # noqa: E402
 
 REPLAY_GLUE = ['src/gd/replay_layer.hpp', 'src/gd/replay_layer.cpp', 'src/gd/selftest_p5.hpp', 'src/gd/selftest_p5.cpp']
 LAYER_FILES = ['src/gd/replay_layer.hpp', 'src/gd/replay_layer.cpp']   # the layer proper (not its opener)
-ALLOWED_GAME_CLASSES = {'ObjectToolbox'}
+ALLOWED_GAME_CLASSES = set()  # the layer names no game class: what the game says about an object type comes through src/gd/object_book.*
 VIEWER_GLUE = ['src/gd/viewer_controller.hpp', 'src/gd/viewer_controller.cpp', 'src/gd/viewer_input.hpp', 'src/gd/viewer_input.cpp',
                'src/gd/chrome_node.hpp', 'src/gd/chrome_node.cpp', 'src/gd/viewer_window.hpp', 'src/gd/viewer_window.cpp',
                'src/gd/settings_host.hpp', 'src/gd/settings_host.cpp']
@@ -50,6 +50,23 @@ VIEWER_FORBIDDEN_INCLUDES = ['gd/gd_model.hpp', 'Geode/modify/']
 VIEWER_FORBIDDEN_NAMES = ['onEditorReady', 'onEditorClosing', 'onBeforeSave', 'onAfterSave', 'onPlaytestBegin', 'onPlaytestEnd',
                           'shutdownRecorder', 'ensureHost', 'beginSession']
 FORBIDDEN_INCLUDES = ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'Geode/modify/', 'core/rec/']
+# 7. The object book (src/gd/object_book.*) asks the game for ONE throw-away object per object type (GameObject::createWithKey), reads its
+#    sprites and lets it go. It may name only the classes of that job, and it never puts anything into a layer, a level or the editor.
+TEMPLATE_GLUE = ['src/gd/object_book.hpp', 'src/gd/object_book.cpp']
+TEMPLATE_CLASSES = {'GameObject', 'TextGameObject', 'GJSpriteColor', 'GameToolbox', 'GameManager'}
+TEMPLATE_FORBIDDEN_CALLS = [r'\baddChild\s*\(', r'\baddObject\s*\(', r'\bcreateObjectsFromString\s*\(', r'\bremoveObject\s*\(', r'\bgetRunningScene\s*\(']
+# 8. The video export glue (src/gd/export_host.*, export_runner.*, open_job.*): like the viewer glue it names no game class, installs no hook,
+#    includes neither the editor model nor the hook headers, and does not use the recorder side except what the viewer uses.
+EXPORT_GLUE = ['src/gd/export_host.hpp', 'src/gd/export_host.cpp', 'src/gd/export_runner.hpp', 'src/gd/export_runner.cpp',
+               'src/gd/open_job.hpp', 'src/gd/open_job.cpp']
+# 9. The export windows (src/gd/export_popup.*) are made of the game's own popup parts and nothing of the editor.
+EXPORT_UI_GLUE = ['src/gd/export_popup.hpp', 'src/gd/export_popup.cpp']
+EXPORT_UI_CLASSES = {'FLAlertLayer', 'ButtonSprite', 'CCMenuItemSpriteExtra'}
+# 10. Picking an area (src/gd/area_select.*) is the one place that looks at the editor: it reads where the editor's object layer is, to turn a
+#     screen point into a level point. Only these editor names, and no other member of a game class is read or written.
+PICK_GLUE = ['src/gd/area_select.hpp', 'src/gd/area_select.cpp']
+PICK_CLASSES = {'GameManager', 'LevelEditorLayer'}
+PICK_MEMBERS = {'m_levelEditorLayer', 'm_objectLayer'}
 BRO_DEFAULT = '/home/claude/geode-sdk/bindings/bindings/2.2091/GeometryDash.bro'
 
 
@@ -167,6 +184,51 @@ def main():
                     if bad in m.group(1):
                         problems.append(f'{rel}:{no}: includes {m.group(1)!r} ({bad} is the recorder / hook side of the glue)')
 
+    def scan(files, allowed, forbid_includes, calls=(), members=None):
+        nonlocal checked
+        watch_here = {c for c in classes if '::' not in c} - set(allowed)
+        for rel in files:
+            path = os.path.join(ROOT, *rel.split('/'))
+            if not os.path.exists(path):
+                problems.append(f'{rel}: missing')
+                continue
+            raw = open(path, encoding='utf-8').read()
+            if not raw_string_free(raw):
+                problems.append(f'{rel}: contains a raw string literal; this checker cannot read it')
+                continue
+            checked += 1
+            code = code_only(raw)
+            for no, line in enumerate(code.split('\n'), 1):
+                for m in re.finditer(r'[A-Za-z_][A-Za-z0-9_]*', line):
+                    word = m.group(0)
+                    if word in watch_here:
+                        problems.append(f'{rel}:{no}: names the game class {word!r} (allowed here: {sorted(allowed) or "none"})')
+                    if word in VIEWER_FORBIDDEN_NAMES:
+                        problems.append(f'{rel}:{no}: uses {word!r}, which belongs to the recorder side of the glue')
+                    if members is not None and word.startswith('m_') and word not in members[0] and word not in members[1]:
+                        problems.append(f'{rel}:{no}: reads or writes the member {word!r} of something that is not this file\'s own')
+                if '$modify' in line or re.search(r'\bGEODE_MODIFY\b', line):
+                    problems.append(f'{rel}:{no}: a hook ($modify)')
+                for pattern in calls:
+                    if re.search(pattern, line):
+                        problems.append(f'{rel}:{no}: forbidden call ({line.strip()[:60]!r})')
+            for no, line in enumerate(raw.split('\n'), 1):
+                m = re.match(r'\s*#\s*include\s*[<"]([^>"]+)[>"]', line)
+                if m:
+                    for bad in forbid_includes:
+                        if bad in m.group(1):
+                            problems.append(f'{rel}:{no}: includes {m.group(1)!r} ({bad} is the recorder / hook side of the glue)')
+
+    scan(TEMPLATE_GLUE, TEMPLATE_CLASSES, ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'Geode/modify/', 'core/rec/'], TEMPLATE_FORBIDDEN_CALLS)
+    scan(EXPORT_GLUE, set(), VIEWER_FORBIDDEN_INCLUDES)
+    scan(EXPORT_UI_GLUE, EXPORT_UI_CLASSES, ['gd/gd_model.hpp', 'Geode/modify/', 'core/rec/'], [r'\bgetRunningScene\s*\('])
+    own = set()
+    for rel in PICK_GLUE:
+        if rel.endswith('.hpp'):
+            own |= set(re.findall(r'\bm_[A-Za-z0-9_]+', code_only(open(os.path.join(ROOT, *rel.split('/')), encoding='utf-8').read())))
+    scan(PICK_GLUE, PICK_CLASSES, ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'Geode/modify/', 'core/rec/'],
+         [r'\baddObject\s*\(', r'\bremoveObject\s*\(', r'\bcreateObjectsFromString\s*\('], (own, PICK_MEMBERS))
+
     core_view = os.path.join(ROOT, 'src', 'core', 'view')
     for name in sorted(os.listdir(core_view)):
         if not name.endswith(('.hpp', '.cpp')):
@@ -185,8 +247,9 @@ def main():
         return 1
     if not args.quiet:
         print(f'checked {checked} files against {len(watch)} game classes from {os.path.basename(args.bro)}')
-    print('RESULT: the replay glue names no game class but ' + ', '.join(sorted(ALLOWED_GAME_CLASSES)) +
-          ', installs no hook, does not use the recorder side, and the layer never reaches into the scene graph; '
+    print('RESULT: the replay glue names no game class, installs no hook, does not use the recorder side, and the layer never reaches into the scene graph; '
+          'the object book names only ' + ', '.join(sorted(TEMPLATE_CLASSES)) + ' and adds nothing to any layer; the export glue names no game class; '
+          'the export windows name only ' + ', '.join(sorted(EXPORT_UI_CLASSES)) + '; the area picker reads only ' + ', '.join(sorted(PICK_MEMBERS)) + '; '
           'the viewer glue names no game class, installs no hook, uses only the four viewer functions of the recorder host and never looks at the scene\'s other children; '
           'src/core/view includes no game or cocos2d header')
     return 0

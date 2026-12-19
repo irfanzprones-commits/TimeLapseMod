@@ -135,6 +135,15 @@ def check_entry_keys(key, entry):
         err(f"mod.json: title {key!r} has no name")
 
 
+PATH_SETTINGS = {"ffmpeg-path": "file", "export-folder": "folder"}
+
+
+def same_names(enumerators, names):
+    """CamelCase of each name; a name that starts with a digit cannot be an identifier, so there the digits have to agree."""
+    return len(enumerators) == len(names) and all(
+        re.sub(r"\D", "", e) == re.sub(r"\D", "", n) if n[0].isdigit() else e == camel(n) for e, n in zip(enumerators, names))
+
+
 def main():
     lst = read_list()
     enums = read_enums()
@@ -156,6 +165,12 @@ def main():
                 err(f"settings.def:{s['line']}: {s['key']}: min must be below max")
             if not s["lo"] <= s["default"] <= s["hi"]:
                 err(f"settings.def:{s['line']}: {s['key']}: the default is outside the range")
+
+    # path settings are not part of the Settings struct: the glue reads them directly (src/gd/export_host.cpp)
+    for key, kind in PATH_SETTINGS.items():
+        entry = settings.get(key)
+        if entry is None or entry.get("type") != kind or entry.get("default") != "":
+            err(f"mod.json: {key!r} must be a {kind!r} setting with the default \"\"")
 
     for s in lst:
         key = s["key"]
@@ -199,7 +214,7 @@ def main():
                 err(f"settings.hpp: enum {s['enum']} (used by {key}) must end with kCount")
             else:
                 enumerators = enumerators[:-1]
-                if enumerators != [camel(n) for n in s["names"]]:
+                if not same_names(enumerators, s["names"]):
                     err(f"settings.def:{s['line']}: {key}: the enumerators of {s['enum']} {enumerators!r} are not the names {s['names']!r} "
                         f"in order (CamelCase)")
                 if s["default_enumerator"] not in enumerators:
@@ -216,7 +231,7 @@ def main():
             continue
         check_entry_keys(key, entry)
         t = entry.get("type")
-        if key in seen_keys:
+        if key in seen_keys or key in PATH_SETTINGS:
             continue
         if t == "keybind":
             continue  # tools/check_keybinds.py

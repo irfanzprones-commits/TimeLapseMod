@@ -46,24 +46,25 @@ BRO_VERSION = '2.2091'
 # GD classes the glue names (besides the classes it hooks); their bases are added automatically.
 ROOT_CLASSES = ['LevelEditorLayer', 'EditorUI', 'EditorPauseLayer', 'GJBaseGameLayer', 'GameObject', 'GJGameLevel',
                 'LevelSettingsObject', 'UndoObject', 'GameObjectCopy', 'LocalLevelManager',
-                'ObjectToolbox']  # (Phase 5: the replay layer asks it which sprite frame an object type has)
+                'ObjectToolbox',  # (Phase 5: the replay layer asks it which sprite frame an object type has)
+                'TextGameObject', 'GJSpriteColor', 'GameToolbox', 'GameManager', 'LevelEditorLayer', 'FLAlertLayer', 'ButtonSprite', 'CCMenuItemSpriteExtra']  # (object_book: the game's own picture of an object type)
 
 # Glue translation units that are compiled (src/gd/replay_proto.cpp is the Phase 0 benchmark: it needs far more of
 # cocos2d than a stand-in covers; src/gd/seh.cpp is compiled separately for Windows).
 GLUE_UNITS = ['src/gd/hooks_editor.cpp', 'src/gd/editor_lifecycle.cpp', 'src/gd/recorder_host.cpp',
               'src/gd/gd_model.cpp', 'src/gd/replay_layer.cpp', 'src/gd/selftest_p5.cpp',
               'src/gd/chrome_node.cpp', 'src/gd/viewer_controller.cpp', 'src/gd/viewer_input.cpp', 'src/gd/viewer_window.cpp',
-              'src/gd/settings_host.cpp', 'src/main.cpp']
+              'src/gd/settings_host.cpp', 'src/gd/object_book.cpp', 'src/gd/open_job.cpp', 'src/gd/export_host.cpp', 'src/gd/export_runner.cpp', 'src/gd/export_popup.cpp', 'src/gd/area_select.cpp', 'src/main.cpp']
 
 # Glue whose `m_xxx` names are its OWN members, not game fields: they are not looked up in the Broma classes.
-OWN_MEMBER_FILES = {'src/gd/replay_layer.cpp', 'src/gd/replay_layer.hpp', 'src/gd/selftest_p5.cpp', 'src/gd/selftest_p5.hpp',
+OWN_MEMBER_FILES = {'src/gd/replay_layer.cpp', 'src/gd/replay_layer.hpp', 'src/gd/object_book.hpp', 'src/gd/open_job.cpp', 'src/gd/open_job.hpp', 'src/gd/export_host.cpp', 'src/gd/export_host.hpp', 'src/gd/export_runner.cpp', 'src/gd/export_runner.hpp',  'src/gd/selftest_p5.cpp', 'src/gd/selftest_p5.hpp',
                     'src/gd/chrome_node.cpp', 'src/gd/chrome_node.hpp', 'src/gd/viewer_controller.cpp',
                     'src/gd/viewer_controller.hpp', 'src/gd/viewer_input.cpp', 'src/gd/viewer_input.hpp',
                     'src/gd/viewer_window.cpp', 'src/gd/viewer_window.hpp'}
 
 BUILTIN = {'int', 'unsigned', 'signed', 'short', 'long', 'char', 'float', 'double', 'bool', 'void', 'const',
            'volatile', 'size_t', 'wchar_t', 'auto', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t', 'int8_t',
-           'int16_t', 'int32_t', 'int64_t', 'ptrdiff_t', 'intptr_t', 'uintptr_t', 'struct', 'class', 'enum'}
+           'int16_t', 'int32_t', 'int64_t', 'time_t', 'ptrdiff_t', 'intptr_t', 'uintptr_t', 'struct', 'class', 'enum'}
 
 # Names the hand-written stand-ins define as something other than a class (a forward `class X;` would clash).
 STUB_NOT_CLASSES = {'cocos2d::SEL_SCHEDULE', 'cocos2d::ccArray', 'cocos2d::enumKeyCodes'}
@@ -349,6 +350,7 @@ def main():
              ['--target=x86_64-pc-windows-msvc', '-fms-extensions']),
             ('src/core/gdtl/io_sync.cpp', 'CreateFileW / FlushFileBuffers, _WIN32 forced', ['-D_WIN32']),
             ('src/gd/viewer_window.cpp', 'window class, messages and GDI drawing, _WIN32 forced', ['-D_WIN32']),
+            ('src/core/video/process_win.cpp', 'CreateProcessW / pipes, _WIN32 forced', ['-D_WIN32']),
         )
         for rel, what, extra in checks:
             code, log = run(['clang++'] + extra + ['-fsyntax-only', '-std=' + args.std, '-isystem', win_isystem,

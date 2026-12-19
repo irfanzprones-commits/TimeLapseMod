@@ -6,7 +6,7 @@
 #   3. tools/gdstub/gen.py     clang++ -fsyntax-only of every glue file against the REAL Geode Traits/Prelude/Enums
 #                              headers and Broma-generated class declarations, with Geode's own "is this method
 #                              really an override of the bindings' function" assertions
-#   4. tools/check_isolation.py the Phase 5 replay layer names no game class but ObjectToolbox, installs no hook, does
+#   4. tools/check_isolation.py the replay layer names no game class, installs no hook, does
 #                              not use the recorder side of the glue, never reaches into the scene graph; the Phase 6 viewer
 #                              glue names no game class, installs no hook, uses only the recorder host's three viewer
 #                              functions and never looks at the scene's other children
