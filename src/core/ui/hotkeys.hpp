@@ -29,6 +29,7 @@ enum class Action : std::uint8_t {
 	GoToEnd,
 	GoLive,           // a recording that is being written: catch up with its end and follow it
 	ToggleLoop,       // a finished recording starts again from the beginning when it has played to its end
+	ExportVideo,      // opens the video export
 	Count
 };
 inline constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);

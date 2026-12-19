@@ -21,6 +21,7 @@ struct ViewConfig {
 	CameraConfig camera;
 	HighlightConfig highlights;
 	std::size_t activityScan = 512;  // changed objects looked at per frame to find where the edits are
+	ColorEnvironment colorEnv;       // the watching player's colours and the game's HSV code
 };
 
 struct FrameInput {
@@ -87,6 +88,8 @@ private:
 	bool colorsRead_ = false;
 	Rgb background_;
 	bool backgroundSent_ = false;
+	LevelStyle style_;
+	bool styleSent_ = false;
 	bool viewSent_ = false;
 	Camera lastCamera_;
 	Size lastViewport_;

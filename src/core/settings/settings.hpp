@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/video/plan.hpp"
 #include "core/rec/pipeline.hpp"
 #include "core/rec/recorder.hpp"
 #include "core/replay/engine.hpp"
@@ -33,6 +34,12 @@ namespace ltl::settings {
 // The choice settings. The enumerators are in the order of the names in settings.def / "one-of" in mod.json; kCount stays last.
 enum class ViewerMode : std::uint8_t { Pip, Fullscreen, Window, kCount };
 enum class CameraChoice : std::uint8_t { FollowEdits, FollowEditor, FitLevel, Free, kCount };
+// The export choices; the codecs and presets are in the order of video::Codec / video::Preset.
+enum class ExportCodec : std::uint8_t { H264, H265, Vp9, Av1, H264Nvenc, H264Amf, H264Qsv, kCount };
+enum class ExportResolution : std::uint8_t { P480, P720, P1080, P1440, P2160, kCount };
+enum class ExportFps : std::uint8_t { Fps24, Fps30, Fps60, kCount };
+enum class ExportPreset : std::uint8_t { Ultrafast, Veryfast, Medium, Slow, kCount };
+enum class ExportSpeed : std::uint8_t { X1, X2, X4, X8, X16, X32, X64, Fit, kCount };
 
 struct Settings {
 #define LTL_SETTING_BOOL(member, key, def) bool member = def;
@@ -102,6 +109,9 @@ rec::RecorderConfig recorderConfig(const Settings& s);   // the caller adds gdVe
 replay::EngineConfig engineConfig(const Settings& s);
 view::ViewConfig viewConfig(const Settings& s);
 ui::ViewerConfig viewerConfig(const Settings& s);
+// What an export is asked to do, as the settings say it (the pieces to keep and the area are chosen per export).
+video::EncodeSpec encodeSpec(const Settings& s);
+video::PlanSpec planSpec(const Settings& s);
 std::uint64_t liveMemoryBytes(const Settings& s);        // the live hub's bound (replay::LiveHub)
 
 } // namespace ltl::settings

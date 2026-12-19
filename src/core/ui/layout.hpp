@@ -28,7 +28,7 @@ enum class Widget : std::uint8_t {
 	Rec,         // the recording indicator
 	Collapse, Fullscreen, Window, Close,
 	Play, Slower, Speed, Faster, Fit, Live,
-	Camera, Bookmark, Reload,
+	Camera, Bookmark, Reload, Export,
 	Scrubber,
 	Content,
 	Count
@@ -40,6 +40,7 @@ struct LayoutOptions {
 	bool collapsed = false;     // only the title bar
 	bool windowButton = true;   // the viewer can be moved into a window of its own (or back)
 	bool live = false;          // the recording is being written: the LIVE button takes the place of fit and reload
+	bool exportButton = false;  // the viewer can export a video
 };
 
 struct Layout {

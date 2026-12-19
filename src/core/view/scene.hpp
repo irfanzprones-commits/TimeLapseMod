@@ -44,6 +44,7 @@ struct SceneConfig {
 	double keepMargin = 0.25;          // nodes are made for objects within the view grown by this fraction of its size
 	double releaseMargin = 0.6;        // ... and released again outside the view grown by this fraction
 	std::size_t maxNodes = 12000;
+	bool aggregateWhileBuilding = true;  // cover objects that are still waiting for a node with aggregate squares
 	std::size_t maxCellQuads = 3000;   // upper bound (approximately) for the squares of the aggregate layer
 	double minCellPx = 3.0;            // aggregate squares are never smaller than this on screen (they merge instead)
 	double cellAlphaGain = 1.6;        // an aggregate square's opacity = covered fraction * gain ...

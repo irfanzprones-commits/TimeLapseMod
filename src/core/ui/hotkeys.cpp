@@ -26,6 +26,7 @@ const HotkeyDef kTable[kActionCount] = {
 	{Action::GoToEnd, "key-go-end", "Alt+End", "Viewer: go to the end", false},
 	{Action::GoLive, "key-go-live", "Alt+L", "Viewer: go live", false},
 	{Action::ToggleLoop, "key-toggle-loop", "Alt+O", "Viewer: loop on / off", false},
+	{Action::ExportVideo, "key-export", "Alt+E", "Viewer: export a video", false},
 };
 
 bool isModifier(std::string_view t) {
@@ -51,7 +52,7 @@ Action actionOfSetting(std::string_view key) {
 }
 
 bool isDefaultKeyName(std::string_view n) {
-	static const char* const names[] = {"A", "B", "C", "F", "L", "O", "P", "T", "V", "Up", "Down", "Left", "Right", "PageUp", "PageDown", "Home", "End"};
+	static const char* const names[] = {"A", "B", "C", "E", "F", "L", "O", "P", "T", "V", "Up", "Down", "Left", "Right", "PageUp", "PageDown", "Home", "End"};
 	for (const char* k : names) {
 		if (n == k) return true;
 	}

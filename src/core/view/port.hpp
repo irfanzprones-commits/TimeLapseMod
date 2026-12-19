@@ -10,6 +10,7 @@
 #include "core/gdtl/model.hpp"
 #include "core/view/colors.hpp"
 #include "core/view/geometry.hpp"
+#include "core/view/look.hpp"
 
 namespace ltl::view {
 
@@ -31,6 +32,7 @@ struct ObjectVisual {
 	Rgb color;                        // tint; white = untinted
 	float width = 30, height = 30;    // natural size in level units (a Box is drawn with it)
 	Lod lod = Lod::Full;              // Full or Box
+	Look look;                        // colours, opacity, blending, layer and warp of its parts
 };
 
 // A square of the aggregate layer: many small objects drawn as one tinted square.
@@ -49,6 +51,13 @@ struct HighlightQuad {
 	float alpha = 1;
 };
 
+// What the level says about its surroundings: the colours of the background, the ground and the ground line, and which art they use.
+struct LevelStyle {
+	Rgb background, ground, line;
+	LevelArt art;
+	bool operator==(const LevelStyle&) const = default;
+};
+
 class IScenePort {
 public:
 	virtual ~IScenePort() = default;
@@ -65,6 +74,8 @@ public:
 	virtual void setView(const Camera& camera, Size viewport) = 0;
 	// The level's background colour.
 	virtual void setBackground(Rgb color) = 0;
+	// The level's ground, line and art: sent when they change (and once at the start). A port without a backdrop ignores it.
+	virtual void setLevelStyle(const LevelStyle&) {}
 };
 
 } // namespace ltl::view

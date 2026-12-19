@@ -296,10 +296,38 @@ view::ViewConfig viewConfig(const Settings& in) {
 	view::ViewConfig c;
 	c.scene.maxNodes = static_cast<std::size_t>(s.maxNodes);
 	c.scene.frameBudgetMs = s.frameBudgetMs;
+	// every object keeps its real sprite at every zoom level: no boxes, no cell squares while the scene is being built
+	c.scene.boxBelowPx = 0.0;
+	c.scene.cellBelowPx = 0.0;
+	c.scene.aggregateWhileBuilding = false;
 	c.camera.mode = toCameraMode(s.cameraMode);
 	c.highlights.enabled = s.highlightEdits;
 	c.highlights.durationMs = static_cast<double>(s.highlightMs);
 	return c;
+}
+
+video::EncodeSpec encodeSpec(const Settings& in) {
+	const Settings s = sanitized(in);
+	video::EncodeSpec e;
+	e.codec = static_cast<video::Codec>(s.exportCodec);
+	e.preset = static_cast<video::Preset>(s.exportPreset);
+	e.quality = static_cast<int>(s.exportQuality);
+	constexpr video::Dimensions sizes[] = {{854, 480}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
+	e.size = sizes[static_cast<std::size_t>(s.exportResolution)];
+	e.fps = s.exportFps == ExportFps::Fps24 ? 24 : (s.exportFps == ExportFps::Fps30 ? 30 : 60);
+	return e;
+}
+
+video::PlanSpec planSpec(const Settings& in) {
+	const Settings s = sanitized(in);
+	video::PlanSpec p;
+	p.fps = encodeSpec(s).fps;
+	if (s.exportSpeed == ExportSpeed::Fit) p.fitSeconds = static_cast<int>(s.exportFitSeconds);
+	else p.speed = static_cast<double>(1u << static_cast<unsigned>(s.exportSpeed));
+	p.skipIdle = s.exportSkipIdle;
+	p.idleAfterSeconds = s.exportIdleSeconds;
+	p.holdEndSeconds = static_cast<int>(s.exportHoldSeconds);
+	return p;
 }
 
 ui::ViewerConfig viewerConfig(const Settings& in) {

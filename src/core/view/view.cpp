@@ -92,13 +92,23 @@ FrameReport ReplayView::frame(const FrameInput& in) {
 	replay::ChangeSet cs = engine_.takeChanges();
 	if (cs.settingsChanged || !colorsRead_) {
 		ColorTable table;
-		table.load(st.settings);
+		table.load(st.settings, cfg_.colorEnv);
 		scene_.setColors(table);
 		colorsRead_ = true;
 		if (!backgroundSent_ || !(table.background() == background_)) {
 			background_ = table.background();
 			port_.setBackground(background_);
 			backgroundSent_ = true;
+		}
+		LevelStyle style;
+		style.background = table.background();
+		style.ground = table.resolve(1001);
+		style.line = table.resolve(1002);
+		style.art = levelArt(st.settings);
+		if (!styleSent_ || !(style == style_)) {
+			style_ = style;
+			port_.setLevelStyle(style_);
+			styleSent_ = true;
 		}
 	}
 	if (!cs.empty()) {

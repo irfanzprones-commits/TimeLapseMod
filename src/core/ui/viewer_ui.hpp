@@ -25,6 +25,7 @@ namespace ltl::ui {
 struct UiConfig {
 	PanelConfig panel;
 	bool windowButton = true;
+	bool exportButton = false;        // a button that exports the recording as a video
 	double dragDeadZonePt = 3.0;      // a press on the title or the picture that moves less than this is a click
 	double doubleClickMs = 350.0;
 	double doubleClickDistPt = 8.0;
@@ -41,6 +42,7 @@ public:
 	const PanelModel& panel() const { return panel_; }
 	const Layout& layout() const;
 	void setWindowButton(bool on);
+	void setExportButton(bool on);
 	void setLive(bool on);  // the recording is being written: the layout has the LIVE button
 
 	// ---- pointer (screen points, y up). Each returns whether the panel took the event.

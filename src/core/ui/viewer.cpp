@@ -135,6 +135,8 @@ void Viewer::applyConfig(const ViewerConfig& cfg) {
 	cfg_.openMode = cfg.openMode;
 	cfg_.ui.windowButton = cfg.ui.windowButton;
 	ui_.setWindowButton(cfg.ui.windowButton);
+	cfg_.ui.exportButton = cfg.ui.exportButton;
+	ui_.setExportButton(cfg.ui.exportButton);
 	if (session_) session_->setConfig(cfg.session);
 }
 
@@ -227,6 +229,9 @@ void Viewer::route(const Command& c) {
 		case Cmd::Close: close(); break;
 		case Cmd::AddBookmark: host_.addBookmark(); break;
 		case Cmd::Reload: host_.reload(); break;
+		case Cmd::ExportVideo:
+			if (cfg_.ui.exportButton) host_.exportVideo();
+			break;
 		default: playback(c); break;
 	}
 }

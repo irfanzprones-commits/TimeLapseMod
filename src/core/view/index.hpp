@@ -43,7 +43,8 @@ struct Item {
 	std::uint32_t colorBase = 0;
 	float halfW = 0, halfH = 0;  // half extents of the bounding box (rotation included), level units
 	float area = 0;              // area the object covers, level units squared
-	Rgb color;                   // resolved colour of its base channel
+	Rgb color;                   // resolved colour of its base channel (what the aggregate squares use)
+	Look look;                   // everything else about how it is drawn
 	std::int32_t cx = 0, cy = 0; // the cell of its centre
 	std::uint32_t listPos = 0;   // index in its cell's list (Where::Cell) or in the big list (Where::Big)
 	NodeId node = kNoNode;       // the drawn node, if the scene made one

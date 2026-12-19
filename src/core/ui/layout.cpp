@@ -99,10 +99,10 @@ Layout computeLayout(const Rect& f, const PanelConfig& cfg, const LayoutOptions&
 	Slot slots[] = {
 		{Widget::Play, bh2, false, true},     {Widget::Slower, bh2, false, true}, {Widget::Speed, kSpeedW, false, true},
 		{Widget::Faster, bh2, false, true},   {Widget::Fit, bh2, false, !opt.live}, {Widget::Live, kLiveW, false, opt.live},
-		{Widget::Camera, bh2, true, true},    {Widget::Bookmark, bh2, true, true}, {Widget::Reload, bh2, true, !opt.live},
+		{Widget::Camera, bh2, true, true},    {Widget::Bookmark, bh2, true, true}, {Widget::Reload, bh2, true, !opt.live}, {Widget::Export, bh2, true, opt.exportButton},
 	};
 	// the least important first
-	const Widget dropOrder[] = {Widget::Reload, Widget::Fit, Widget::Camera, Widget::Faster, Widget::Slower, Widget::Bookmark, Widget::Speed};
+	const Widget dropOrder[] = {Widget::Reload, Widget::Export, Widget::Fit, Widget::Camera, Widget::Faster, Widget::Slower, Widget::Bookmark, Widget::Speed};
 	const double avail = f.width() - 2.0 * kPad;
 	auto total = [&] {
 		double sum = 0.0;
@@ -149,7 +149,7 @@ Hit hitTest(const Layout& L, Vec2 p) {
 		}
 	}
 	static const Widget order[] = {Widget::Close, Widget::Window, Widget::Fullscreen, Widget::Collapse, Widget::Rec, Widget::Play, Widget::Slower,
-		Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Scrubber, Widget::Content,
+		Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export, Widget::Scrubber, Widget::Content,
 		Widget::Title};
 	for (const Widget w : order) {
 		if (L.visible(w) && L.rect(w).contains(p)) {

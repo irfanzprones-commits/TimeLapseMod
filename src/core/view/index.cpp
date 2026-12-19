@@ -17,7 +17,7 @@ std::uint32_t bits(float f) { return std::bit_cast<std::uint32_t>(f); }
 bool visuallyEqual(const Item& a, const Item& b) {
 	return a.key == b.key && bits(a.x) == bits(b.x) && bits(a.y) == bits(b.y) && bits(a.rotation) == bits(b.rotation) &&
 	       bits(a.scaleX) == bits(b.scaleX) && bits(a.scaleY) == bits(b.scaleY) && a.flags == b.flags && a.zLayer == b.zLayer &&
-	       a.zOrder == b.zOrder && a.color == b.color && bits(a.halfW) == bits(b.halfW) && bits(a.halfH) == bits(b.halfH);
+	       a.zOrder == b.zOrder && a.color == b.color && a.look == b.look && bits(a.halfW) == bits(b.halfW) && bits(a.halfH) == bits(b.halfH);
 }
 
 bool drawable(const gdtl::ObjectRecord& r) {
@@ -126,12 +126,15 @@ UpsertResult ItemIndex::upsert(const gdtl::ObjectRecord& rec, const ColorTable& 
 	n.zLayer = rec.zLayer;
 	n.zOrder = rec.zOrder;
 	n.colorBase = rec.colorBase;
-	n.color = colors.resolve(rec.colorBase);
+	n.look = lookOf(rec, colors, metrics.traits(rec.key));
+	n.color = n.look.base.tint ? n.look.base.color : Rgb{};
 	const bool canDraw = drawable(rec);
 	if (canDraw) {
 		const Size nat = metrics.naturalSize(rec.key);
-		const double w = nat.w * std::fabs(static_cast<double>(rec.scaleX));
+		double w = nat.w * std::fabs(static_cast<double>(rec.scaleX));
 		const double h = nat.h * std::fabs(static_cast<double>(rec.scaleY));
+		// a text object is as wide as what it says (roughly), not as its type
+		if (n.look.text) w = (std::max)(w, 10.0 * static_cast<double>(n.look.text->size()) * std::fabs(static_cast<double>(rec.scaleX)));
 		const double rad = static_cast<double>(rec.rotation) * 3.14159265358979323846 / 180.0;
 		const double ca = std::fabs(std::cos(rad)), sa = std::fabs(std::sin(rad));
 		n.halfW = static_cast<float>((std::min)((w * ca + h * sa) * 0.5, kMaxExtent));
@@ -186,6 +189,7 @@ UpsertResult ItemIndex::upsert(const gdtl::ObjectRecord& rec, const ColorTable& 
 	cur.zOrder = n.zOrder;
 	cur.colorBase = n.colorBase;
 	cur.color = n.color;
+	cur.look = std::move(n.look);
 	cur.halfW = n.halfW;
 	cur.halfH = n.halfH;
 	cur.area = n.area;
@@ -282,7 +286,7 @@ Rect stateExtent(const gdtl::State& st, const IndexConfig& cfg, double outlierFr
 }
 
 std::string ItemIndex::selfCheck() const {
-	auto closeEnough = [](double a, double b) { return std::fabs(a - b) <= 1e-6 * (1.0 + std::fabs(a) + std::fabs(b)); };
+	auto near = [](double a, double b) { return std::fabs(a - b) <= 1e-6 * (1.0 + std::fabs(a) + std::fabs(b)); };
 	std::size_t live = 0;
 	std::unordered_map<std::uint64_t, Cell> want;  // what the cells must hold, derived from the items alone
 	std::unordered_set<std::uint64_t> wantNodeCells;
@@ -327,9 +331,9 @@ std::string ItemIndex::selfCheck() const {
 		}
 		if (c.smallNodes != w.smallNodes) return "a cell's node count is wrong";
 		if (c.all.count != w.all.count || c.withNode.count != w.withNode.count) return "aggregate counts are wrong";
-		if (!closeEnough(c.all.area, w.all.area) || !closeEnough(c.all.r, w.all.r) || !closeEnough(c.all.g, w.all.g) || !closeEnough(c.all.b, w.all.b)) return "an aggregate drifted";
-		if (!closeEnough(c.withNode.area, w.withNode.area) || !closeEnough(c.withNode.r, w.withNode.r) || !closeEnough(c.withNode.g, w.withNode.g) ||
-		    !closeEnough(c.withNode.b, w.withNode.b))
+		if (!near(c.all.area, w.all.area) || !near(c.all.r, w.all.r) || !near(c.all.g, w.all.g) || !near(c.all.b, w.all.b)) return "an aggregate drifted";
+		if (!near(c.withNode.area, w.withNode.area) || !near(c.withNode.r, w.withNode.r) || !near(c.withNode.g, w.withNode.g) ||
+		    !near(c.withNode.b, w.withNode.b))
 			return "a node aggregate drifted";
 	}
 	if (nodeCells_ != wantNodeCells) return "the set of cells with nodes is wrong";

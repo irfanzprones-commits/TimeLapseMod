@@ -48,5 +48,22 @@ LTL_SETTING_FLOAT (liveLagSeconds,       "live-lag-seconds",       1.0, 0.0, 30.
 LTL_SETTING_INT   (liveMemoryMb,         "live-memory-mb",         256, 16, 2048)
 
 // ---- performance of the replay drawing
-LTL_SETTING_INT   (maxNodes,             "max-nodes",              12000, 1000, 100000)
+LTL_SETTING_INT   (maxNodes,             "max-nodes",              60000, 1000, 100000)
 LTL_SETTING_FLOAT (frameBudgetMs,        "frame-budget-ms",        4.0, 1.0, 16.0)
+
+// ---- editor look
+LTL_SETTING_BOOL  (showBackground,       "show-background",        true)
+LTL_SETTING_BOOL  (showGrid,             "show-grid",              true)
+
+// ---- video export (the two path settings, ffmpeg-path and export-folder, are read by the glue directly)
+LTL_SETTING_BOOL  (ffmpegAutoDownload,   "ffmpeg-auto-download",   true)
+LTL_SETTING_CHOICE(exportCodec,          "export-codec",           ExportCodec, H264, "h264|h265|vp9|av1|h264-nvenc|h264-amf|h264-qsv")
+LTL_SETTING_CHOICE(exportResolution,     "export-resolution",      ExportResolution, P1080, "480p|720p|1080p|1440p|2160p")
+LTL_SETTING_CHOICE(exportFps,            "export-fps",             ExportFps, Fps60, "24|30|60")
+LTL_SETTING_INT   (exportQuality,        "export-quality",         18, 0, 51)
+LTL_SETTING_CHOICE(exportPreset,         "export-preset",          ExportPreset, Medium, "ultrafast|veryfast|medium|slow")
+LTL_SETTING_CHOICE(exportSpeed,          "export-speed",           ExportSpeed, X8, "1x|2x|4x|8x|16x|32x|64x|fit")
+LTL_SETTING_INT   (exportFitSeconds,     "export-fit-seconds",     60, 5, 3600)
+LTL_SETTING_BOOL  (exportSkipIdle,       "export-skip-idle",       true)
+LTL_SETTING_FLOAT (exportIdleSeconds,    "export-idle-after-seconds", 5.0, 0.5, 600.0)
+LTL_SETTING_INT   (exportHoldSeconds,    "export-hold-end-seconds", 2, 0, 30)

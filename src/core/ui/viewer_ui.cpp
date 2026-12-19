@@ -18,13 +18,15 @@ ViewerUi::ViewerUi(UiConfig cfg) : cfg_(cfg), panel_(cfg.panel) {}
 
 void ViewerUi::setWindowButton(bool on) { cfg_.windowButton = on; }
 
+void ViewerUi::setExportButton(bool on) { cfg_.exportButton = on; }
+
 void ViewerUi::setLive(bool on) { live_ = on; }
 
 const Layout& ViewerUi::layout() const {
 	const Rect f = panel_.frame();
-	const LayoutOptions opt{panel_.mode(), panel_.collapsed(), cfg_.windowButton, live_};
+	const LayoutOptions opt{panel_.mode(), panel_.collapsed(), cfg_.windowButton, live_, cfg_.exportButton};
 	if (!layoutValid_ || !(f == layoutFrame_) || opt.mode != layoutOpt_.mode || opt.collapsed != layoutOpt_.collapsed ||
-		opt.windowButton != layoutOpt_.windowButton || opt.live != layoutOpt_.live) {
+		opt.windowButton != layoutOpt_.windowButton || opt.live != layoutOpt_.live || opt.exportButton != layoutOpt_.exportButton) {
 		layout_ = computeLayout(f, cfg_.panel, opt);
 		layoutFrame_ = f;
 		layoutOpt_ = opt;
@@ -37,7 +39,7 @@ bool ViewerUi::isButton(Widget w) {
 	switch (w) {
 		case Widget::Collapse: case Widget::Fullscreen: case Widget::Window: case Widget::Close:
 		case Widget::Play: case Widget::Slower: case Widget::Speed: case Widget::Faster: case Widget::Fit: case Widget::Live:
-		case Widget::Camera: case Widget::Bookmark: case Widget::Reload:
+		case Widget::Camera: case Widget::Bookmark: case Widget::Reload: case Widget::Export:
 			return true;
 		default: return false;
 	}
@@ -58,6 +60,7 @@ Cmd ViewerUi::commandOf(Widget w) {
 		case Widget::Camera: return Cmd::CameraNext;
 		case Widget::Bookmark: return Cmd::AddBookmark;
 		case Widget::Reload: return Cmd::Reload;
+		case Widget::Export: return Cmd::ExportVideo;
 		default: return Cmd::TogglePlay;  // not reached: callers check isButton
 	}
 }
@@ -311,6 +314,7 @@ bool ViewerUi::action(Action a) {
 		case Action::GoToEnd: emit(Cmd::GoToEnd); return true;
 		case Action::GoLive: emit(Cmd::GoLive); return true;
 		case Action::ToggleLoop: emit(Cmd::ToggleLoop); return true;
+		case Action::ExportVideo: emit(Cmd::ExportVideo); return true;
 		case Action::Count: break;
 	}
 	return false;

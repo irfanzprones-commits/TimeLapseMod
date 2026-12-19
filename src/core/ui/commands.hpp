@@ -38,6 +38,7 @@ enum class Cmd : std::uint8_t {
 	// ---- the host
 	AddBookmark,
 	Reload,
+	ExportVideo,
 };
 
 struct Command {

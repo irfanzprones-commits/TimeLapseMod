@@ -158,6 +158,19 @@ void iconBookmark(DrawList& L, const Rect& b, Rgba c) {
 	L.push_back(mkPoly({{b.x0 + 1.0, mid}, {b.x1, b.y1 - b.height() * 0.275}, {b.x0 + 1.0, b.y1}}, c));
 }
 
+// a film strip: a frame with a play triangle in it
+void iconExport(DrawList& L, const Rect& b, Rgba c) {
+	const double w = b.width() * 0.5, h = b.height() * 0.36;
+	const Vec2 m = b.center();
+	const Rect box{m.x - w, m.y - h, m.x + w, m.y + h};
+	L.push_back(mkLine({box.x0, box.y0}, {box.x1, box.y0}, 1.2, c));
+	L.push_back(mkLine({box.x1, box.y0}, {box.x1, box.y1}, 1.2, c));
+	L.push_back(mkLine({box.x1, box.y1}, {box.x0, box.y1}, 1.2, c));
+	L.push_back(mkLine({box.x0, box.y1}, {box.x0, box.y0}, 1.2, c));
+	const double t = h * 0.8;
+	L.push_back(mkPoly({{m.x - t * 0.5, m.y - t}, {m.x + t, m.y}, {m.x - t * 0.5, m.y + t}}, c));
+}
+
 void iconReload(DrawList& L, const Rect& b, Rgba c) {
 	const Vec2 m = b.center();
 	const double r = (std::min)(b.width(), b.height()) * 0.42;
@@ -266,6 +279,7 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 		case Widget::Camera: L.push_back(mkText(cameraWord(in.transport.camera), r, TextAlign::Center, textSize(r, 6.5), ink)); break;
 		case Widget::Bookmark: iconBookmark(L, b, ink); break;
 		case Widget::Reload: iconReload(L, b, ink); break;
+		case Widget::Export: iconExport(L, b, ink); break;
 		case Widget::Collapse: iconCollapse(L, b, ink, in.collapsed); break;
 		case Widget::Fullscreen: iconFullscreen(L, b, ink, in.mode == Mode::Fullscreen); break;
 		case Widget::Window: iconWindow(L, b, ink); break;
@@ -286,7 +300,7 @@ bool controlsGap(const Layout& L, Rect& out) {
 		y1 = r.y1;
 		any = true;
 	}
-	for (const Widget w : {Widget::Camera, Widget::Bookmark, Widget::Reload}) {
+	for (const Widget w : {Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export}) {
 		if (!L.visible(w)) continue;
 		const Rect r = L.rect(w);
 		right = right < 0.0 ? r.x0 : (std::min)(right, r.x0);
@@ -313,7 +327,7 @@ long long quant(double v, double step) { return std::isfinite(v) ? std::llround(
 bool staticDiffers(const ChromeInput& a, const ChromeInput& b) {
 	return !(a.layout.frame == b.layout.frame) || !(a.layout.track == b.layout.track) || a.mode != b.mode || a.collapsed != b.collapsed ||
 		a.layout.visible(Widget::Window) != b.layout.visible(Widget::Window) || a.layout.recCompact != b.layout.recCompact ||
-		a.layout.visible(Widget::Faster) != b.layout.visible(Widget::Faster) || a.layout.visible(Widget::Reload) != b.layout.visible(Widget::Reload) ||
+		a.layout.visible(Widget::Faster) != b.layout.visible(Widget::Faster) || a.layout.visible(Widget::Reload) != b.layout.visible(Widget::Reload) || a.layout.visible(Widget::Export) != b.layout.visible(Widget::Export) ||
 		a.layout.visible(Widget::Camera) != b.layout.visible(Widget::Camera) || a.layout.visible(Widget::Fit) != b.layout.visible(Widget::Fit) ||
 		a.layout.visible(Widget::Live) != b.layout.visible(Widget::Live) || a.transport.live != b.transport.live || a.transport.loop != b.transport.loop ||
 		a.title != b.title || a.hasSession != b.hasSession || a.canBookmark != b.canBookmark || a.transport.playing != b.transport.playing ||
@@ -370,6 +384,7 @@ std::string widgetTip(Widget w, const ChromeInput& in) {
 		}
 		case Widget::Bookmark: return in.canBookmark ? "Add a bookmark here" : "No recording is being made: nothing to bookmark";
 		case Widget::Reload: return "Open the recording again, with everything recorded so far";
+		case Widget::Export: return "Export this recording as a video file (FFmpeg)";
 		case Widget::Rec: return in.rec.tooltip;
 		default: return {};
 	}
@@ -450,7 +465,7 @@ void Chrome::buildStatic(const ChromeInput& in) {
 		const Rect controls = {lay.frame.x0, lay.frame.y0, lay.frame.x1, scrub.y0};
 		if (lay.visible(Widget::Scrubber)) L.push_back(mkRect(controls, kBar));
 		for (const Widget w : {Widget::Play, Widget::Slower, Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::Camera, Widget::Bookmark,
-				 Widget::Reload})
+				 Widget::Reload, Widget::Export})
 			drawButton(L, in, w);
 
 		// ---- the picture's cover while there is nothing to show yet
