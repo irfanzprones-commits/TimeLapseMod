@@ -51,7 +51,7 @@ bool registerClass(std::string& whyNot) {
 	wc.style = CS_HREDRAW | CS_VREDRAW;
 	wc.lpfnWndProc = &windowProc;
 	wc.hInstance = GetModuleHandleW(nullptr);
-	wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+	wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW: that macro is an ANSI string unless UNICODE is defined
 	wc.lpszClassName = kClassName;
 	if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
 		whyNot = "RegisterClassEx failed (error " + std::to_string(GetLastError()) + ")";
