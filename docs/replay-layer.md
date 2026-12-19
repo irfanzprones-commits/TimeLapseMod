@@ -33,17 +33,18 @@ The view reads the engine's state and never writes it. It calls nothing but the 
 * The layer is a **sibling**: whoever opens it adds it to the running scene (`CCDirector::getRunningScene()->addChild`), never to
   the editor's object layer or to any node of the editor. The layer itself never calls `getParent`, `getChildren` or
   `getRunningScene`.
-* The layer **owns its own sprites**, made from the game's sprite frames (`CCSpriteFrame` objects, retained by the layer's
-  `FrameBook`). It holds no pointer to a game object, a level, or an editor class.
-* **No hook** is installed by this code, and the layer's code names exactly one game class, `ObjectToolbox`, which it asks "which
-  sprite frame does object type N have?" (`intKeyToFrame`).
+* The layer **owns what it draws**: quads in its own vertex buffer, made from prototypes. It holds no pointer to a game object, a
+  level, or an editor class. (Phase 8: the prototypes come from `src/gd/object_book.cpp`, which asks the game to build ONE
+  throw-away object per object type and reads its sprites - see section 3 and `docs/phase8-report.md`. That file is the only
+  one that touches `GameObject`; it adds nothing to any layer.)
+* **No hook** is installed by this code, and the layer's code names no game class at all.
 * The replay state it draws is the engine's own copy (`gdtl::State`), built from the recording, not from the level.
 * A failure inside the layer (an exception in `update` or `visit`) hides the layer, stops its updates and logs one error line.
   The editor and the recorder go on.
 
 `tools/check_isolation.py` checks the static half of this mechanically (comments and string literals are ignored):
 1. the four replay-glue files (`replay_layer.*`, `selftest_p5.*`) contain no identifier that is a class of the game, as declared in
-   the real bindings (`GeometryDash.bro`, 772 names), except `ObjectToolbox`;
+   the real bindings (`GeometryDash.bro`, 773 names);
 2. no `$modify`, no include of `Geode/modify/*`;
 3. no include of the recorder side (`gd/recorder_host.hpp`, `gd/gd_model.hpp`, `core/rec/`);
 4. the layer files never reach into the scene graph (`getParent`, `getRunningScene`, `getChildren`, `getChildByID...`);
@@ -56,32 +57,47 @@ It was tried against deliberately broken copies of the glue (a `LevelEditorLayer
 was, and that the editor's frame time does not suffer. Only running it in the game can show that. The self-test (section 8)
 exists for that.
 
-## 3. What is drawn (Option A of the design, simplified)
+## 3. What is drawn
 
-An object is **its base sprite frame**, tinted. Three levels of detail, chosen from the zoom alone (one level for the whole
-picture, with hysteresis so it does not flicker at a threshold):
+**Phase 8 changed this section completely.** Before it, an object was "its base sprite frame, tinted with an approximate colour"
+and, zoomed out, a box. That is why objects looked different from the editor (no detail sprite, no glow, black-by-default objects
+white) and why everything turned into blocks when zooming out.
 
-| Level | When (an object of nominal size 30 units appears ...) | What is drawn |
-|---|---|---|
-| **Full** | 7 points or wider (`boxBelowPx`) | the object's own sprite frame, with its position, rotation, scale, flips and an approximate colour |
-| **Box** | between 2.5 and 7 points (`cellBelowPx` .. `boxBelowPx`) | a tinted rectangle (the plain block frame scaled to the object's size) |
-| **Cell** | below 2.5 points | no node at all; only the aggregate layer |
+**An object is what the game itself builds for its type**, coloured the way the editor colours it:
 
-"Points" are the game's own units on the screen: the window is about 569 x 320 points whatever the resolution (about 3.4 physical
-pixels per point at 1080p). So 7 points is about 24 pixels at 1080p.
+* **The prototype.** `ObjectBook` asks the game for one object of the type (`GameObject::createWithKey`, which belongs to no level and no
+  layer and is released at the end of the frame) and reads its sprite tree: the base sprite, the detail ("colour") sprite, the glow, and
+  every extra piece (the eyes and teeth of a monster, the layers of a portal, the letters of a text object after
+  `TextGameObject::updateTextObject`). Each piece becomes a textured rectangle with the exact corners and texture coordinates the game's own
+  sprite has (read from `CCSprite::getQuad()` and the node transforms), so frame offsets, trimmed frames, rotated frames and child offsets
+  are the game's, not reimplemented.
+* **Which piece follows which colour is not guessed.** The book calls the game's own `updateMainColor`, `updateSecondaryColor` and
+  `setGlowColor` on that throw-away object with three marker colours and classifies each sprite by what it turned into: base, detail,
+  glow, or fixed (a black body, a white eye). A fixed piece keeps the colour the game gave it.
+* **Colours** (`core/view/colors.*`, `look.*`, tested): channel colour, **opacity** and **blending**; copied channels with their **HSV
+  shift** and copied opacity; **player 1 / 2** channels from the colours of whoever is watching; the **light background** derived from
+  the background colour and player 1; the object's own **base / detail HSV** (properties 41-44); its **default channels** (an object whose
+  record says channel 0 gets the channel its type defaults to - a monster's black body, its light-blue detail); the glow (additive,
+  light-background or base coloured, off per object by property 96). The HSV transform is the game's own `GameToolbox::transformColor`.
+* **Draw order** (`core/view/quads.*`, tested): Z layer, then glow below blending below normal, then sprite sheet, then Z order, then
+  the order the objects were made. Rotation (clockwise), scale, flips (the whole object is mirrored), and warp (properties 131 / 132).
+* **Behind the objects**: the level's background art tinted with the background colour, the ground (`groundSquare_NN_001.png` tiled
+  at height 90, tinted with ground colour 1) with its line, and the editor's grid (one line per block, coarser when blocks get tiny).
+  The two settings *Show the background* and *Show the grid and ground* switch them off.
 
-**Aggregate layer.** Whatever has no node of its own (everything at the Cell level, and what is over the node cap, see below) is
-drawn as tinted squares on a grid, one square per cell, its opacity the fraction of the cell that is covered (times a gain of
-1.6, at least 0.15). Cells merge until they are at least 3 points on screen and there are at most about 3,000 squares.
+**No level of detail by default.** The mod now sets the box and cell thresholds to 0, so an object keeps its real sprites at every zoom
+level (`viewConfig` in `core/settings/settings.cpp`; the pure `SceneConfig` keeps its old defaults, which the tests of the Box and Cell
+levels use). The aggregate squares remain for **one** case: objects over the node cap (`maxNodes`, default 60,000 now) have no node of
+their own and are covered by them. Objects still waiting for a node while the scene is being built are NOT covered by squares any more
+(`aggregateWhileBuilding` is off): for a moment they are missing instead of being blocks.
 
-**The cap.** At most `maxNodes` (12,000) objects have a node at any time, whatever the zoom: a 50,000-object level at a zoom where
-all of it is in the picture costs 12,000 sprites at most, and the rest appears in the aggregate layer. Which objects get nodes
-when more than the cap are in view is "the nearest to the camera first"; it is not a quality ranking.
+**Cost.** One vertex buffer for everything and one draw call per run of the same texture and blend mode, instead of one batch node per
+(texture, z layer) with thousands of child sprites. Making a node is arithmetic on a handful of quads, so building a scene is far
+cheaper than making sprites was. All of this is unmeasured in the game (see `docs/phase8-report.md`).
 
-**Not reproduced:** per-object z order inside a z layer (objects are in one batch per z layer in the order they were made), detail
-sprites, glow, particles, animations, blending modes, HSV shifts and opacity of colour channels, triggers' effects. Colours come
-from the level's colour channels in the recording and are approximate (`core/view/colors.hpp`): base colour only. Option C of the
-design (boxes only) is what the Box level is; **Option B (a second hidden editor layer) is not implemented.**
+**Not reproduced:** animations (an animated object shows its first frame), particles, trigger icons and their labels, the editor's
+dimming of other editor layers, the editor-only colours of some objects, object groups' effects, the parallax of the background.
+**Option B (a second hidden editor layer) is not implemented.**
 
 ## 4. The time budget
 
@@ -118,16 +134,16 @@ is not highlighted at all**, and **a seek does not highlight what the jump chang
 
 ## 7. The glue in `src/gd/replay_layer.cpp`
 
-* **Frames.** `FrameBook` finds, lazily, the sprite frame of each object type (`ObjectToolbox::sharedState()->intKeyToFrame(key)`
-  then `CCSpriteFrameCache::spriteFrameByName`), retains it, and remembers its texture and size. Any type that has no frame (or
-  whose frame has no texture) is drawn with the plain block's frame; types above 8,191 are too. If none of a few well-known block
-  ids has a frame, `ReplayLayer::create` returns `nullptr` and logs an error.
-* **Batches.** One `CCSpriteBatchNode` per (texture, z layer), children of one **content node**. The z layer is clamped to
-  -64 .. 64 (GD's own run from -3 to 11), so a damaged recording cannot make one batch per value. The aggregate squares and the
-  highlights are sprites of the block's frame in two batches of their own (below and above all object batches).
-* **Pool.** A node that is not needed is hidden and kept for the next object of the same batch; sprites are **never removed from a
-  batch node** (removing one moves every quad behind it). The consequence: a hidden pooled sprite still occupies its quad in the
-  batch (it is drawn as nothing but it is in the vertex buffer). Memory does not shrink after a busy moment.
+* **Prototypes.** `ObjectBook` (see section 3) is the layer's `IObjectMetrics` too: it answers the natural size of a type (the extent of its
+  non-glow pieces) and its traits (default channels, layer, glow behaviour). A type the game cannot build - or one that faults while it is
+  built (the build runs inside the structured-exception guard of `gd/seh.cpp`) - is drawn as a plain block; after 20 such failures the book
+  stops asking. If none of a few well-known block ids can be built, `ReplayLayer::create` returns `nullptr` and logs an error.
+* **One node, one buffer.** `QuadNode::draw` uploads the quads (the ground and grid below, the objects in the game's order, the highlights
+  above) to one vertex buffer when anything changed - the same GL calls as Geode's own `Label` - and draws runs of the same texture and
+  blend mode with one `glDrawElements` each. Normal blending is `(ONE, ONE_MINUS_SRC_ALPHA)` for premultiplied textures, glow and blending
+  channels are `(SRC_ALPHA, ONE)`, as the game's own batch nodes.
+* **No pool.** A node is a slot in the `QuadStore`; destroying one makes its quads stale and they are dropped at the next rebuild, so memory
+  does follow the scene.
 * **Camera.** The content node's `scale` is the zoom and its `position` puts the camera's centre in the middle of the picture.
 * **Clipping.** `visit()` enables the GL scissor test for the layer's rectangle (converted to screen points with
   `convertToWorldSpace`, set with `CCEGLView::setScissorInPoints`), draws, then restores whatever scissor state it found.

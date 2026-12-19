@@ -1,8 +1,7 @@
 {
-	"geode": "6.1.0",
+	"geode": "6.0.0",
 	"gd": {
-		"win": "2.2091",
-		"android": "2.2091"
+		"win": "2.2091"
 	},
 	"version": "v0.0.1-alpha",
 	"id": "irfannazril.level-timelapse",
@@ -286,7 +285,7 @@
 			"name": "Most objects drawn at once",
 			"description": "The most drawn objects the replay holds at the same time. Lower it if the replay slows the editor down on very large levels.",
 			"type": "int",
-			"default": 12000,
+			"default": 60000,
 			"min": 1000,
 			"max": 100000,
 			"control": {
@@ -420,6 +419,124 @@
 			"description": "Switches the loop for this viewer: a finished recording starts again when it has played to its end. The \"Loop\" setting is the default; this key overrides it until that setting is changed.",
 			"type": "keybind",
 			"default": "Alt+O",
+			"category": "editor"
+		},
+		"section-look": {
+			"type": "title",
+			"name": "Editor look"
+		},
+		"show-background": {
+			"name": "Show the background",
+			"description": "Draws the level's background art behind the replay, in its background colour.",
+			"type": "bool",
+			"default": true
+		},
+		"show-grid": {
+			"name": "Show the grid and ground",
+			"description": "Draws the editor's grid and the ground under the replay.",
+			"type": "bool",
+			"default": true
+		},
+		"section-export": {
+			"type": "title",
+			"name": "Video export"
+		},
+		"ffmpeg-path": {
+			"name": "FFmpeg program",
+			"description": "Your own ffmpeg.exe. Leave empty to use the downloaded one, or one found on PATH.",
+			"type": "file",
+			"default": ""
+		},
+		"ffmpeg-auto-download": {
+			"name": "Offer to download FFmpeg",
+			"description": "When no FFmpeg is found, offers to fetch it with curl from gyan.dev (about 110 MB, checked against its SHA-256).",
+			"type": "bool",
+			"default": true
+		},
+		"export-folder": {
+			"name": "Export folder",
+			"description": "Where videos are saved. Leave empty for the \"exports\" folder inside the mod's save folder.",
+			"type": "folder",
+			"default": ""
+		},
+		"export-codec": {
+			"name": "Video codec",
+			"description": "h264 plays everywhere. The nvenc / amf / qsv choices use an NVIDIA / AMD / Intel graphics card.",
+			"type": "string",
+			"default": "h264",
+			"one-of": ["h264", "h265", "vp9", "av1", "h264-nvenc", "h264-amf", "h264-qsv"]
+		},
+		"export-resolution": {
+			"name": "Resolution",
+			"description": "The video's size. With an area selected, the video takes the area's shape inside this size.",
+			"type": "string",
+			"default": "1080p",
+			"one-of": ["480p", "720p", "1080p", "1440p", "2160p"]
+		},
+		"export-fps": {
+			"name": "Frames per second",
+			"description": "Frame rate of the video.",
+			"type": "string",
+			"default": "60",
+			"one-of": ["24", "30", "60"]
+		},
+		"export-quality": {
+			"name": "Quality (lower is better)",
+			"description": "CRF / CQ. 18 looks near lossless, 23 is smaller, 28 is small.",
+			"type": "int",
+			"default": 18,
+			"min": 0,
+			"max": 51
+		},
+		"export-preset": {
+			"name": "Encoder effort",
+			"description": "Slower gives a smaller file at the same quality.",
+			"type": "string",
+			"default": "medium",
+			"one-of": ["ultrafast", "veryfast", "medium", "slow"]
+		},
+		"export-speed": {
+			"name": "Timelapse speed",
+			"description": "How much faster than recorded. \"fit\" chooses the speed to reach the length below.",
+			"type": "string",
+			"default": "8x",
+			"one-of": ["1x", "2x", "4x", "8x", "16x", "32x", "64x", "fit"]
+		},
+		"export-fit-seconds": {
+			"name": "Length for \"fit\" (seconds)",
+			"description": "The video length aimed at when the speed is \"fit\".",
+			"type": "int",
+			"default": 60,
+			"min": 5,
+			"max": 3600
+		},
+		"export-skip-idle": {
+			"name": "Skip idle (AFK) time",
+			"description": "Shortens stretches without any edit to half a second.",
+			"type": "bool",
+			"default": true
+		},
+		"export-idle-after-seconds": {
+			"name": "Idle after (seconds)",
+			"description": "A stretch without edits longer than this counts as idle.",
+			"type": "float",
+			"default": 5.0,
+			"min": 0.5,
+			"max": 600.0
+		},
+		"export-hold-end-seconds": {
+			"name": "Hold the last picture (seconds)",
+			"description": "How long the finished level stays at the end.",
+			"type": "int",
+			"default": 2,
+			"min": 0,
+			"max": 30
+		},
+		"key-export": {
+			"name": "Viewer: export a video",
+			"description": "Opens the video export (FFmpeg) for the recording the viewer shows.",
+			"type": "keybind",
+			"default": "Alt+E",
 			"category": "editor"
 		},
 		"section-development": {
