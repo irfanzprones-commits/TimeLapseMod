@@ -17,6 +17,10 @@
 #include "core/store/session_store.hpp"
 #include "core/ui/async_open.hpp"
 #include "core/ui/live_follow.hpp"
+#include "gd/area_select.hpp"
+#include "gd/export_popup.hpp"
+#include "gd/object_book.hpp"
+#include "gd/open_job.hpp"
 #include "gd/recorder_host.hpp"
 #include "gd/settings_host.hpp"
 #include "gd/steady_clock.hpp"
@@ -30,40 +34,6 @@ namespace {
 // The controller of the editor that is open (see viewer_controller.hpp). Main thread only.
 ViewerController* s_current = nullptr;
 
-#ifdef GEODE_IS_MOBILE
-// Phones have no mouse: this invisible layer hands fingers to the viewer. It is asked before the editor's and the pause menu's
-// own touch handlers, and lets through every touch the viewer does not want. CCLayer adds and removes it with the scene.
-class TouchCatcher final : public CCLayer {
-public:
-	static TouchCatcher* create() {
-		auto* ret = new (std::nothrow) TouchCatcher();
-		if (ret && ret->init()) {
-			ret->setTouchEnabled(true);
-			ret->autorelease();
-			return ret;
-		}
-		delete ret;
-		return nullptr;
-	}
-	void registerWithTouchDispatcher() override {
-		CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, -1000, true);
-	}
-	bool ccTouchBegan(CCTouch* t, CCEvent*) override {
-		auto* c = ViewerController::current();
-		return c && c->touchBegan(t->getID(), t->getLocation());
-	}
-	void ccTouchMoved(CCTouch* t, CCEvent*) override {
-		if (auto* c = ViewerController::current()) c->touchMoved(t->getID(), t->getLocation());
-	}
-	void ccTouchEnded(CCTouch* t, CCEvent*) override {
-		if (auto* c = ViewerController::current()) c->touchEnded(t->getID(), t->getLocation(), false);
-	}
-	void ccTouchCancelled(CCTouch* t, CCEvent*) override {
-		if (auto* c = ViewerController::current()) c->touchEnded(t->getID(), t->getLocation(), true);
-	}
-};
-#endif
-
 constexpr int kSceneZ = 99990;           // above the editor and its popups: this is an overlay
 constexpr int kMaxFailures = 3;          // consecutive failed frames before the viewer switches itself off
 constexpr double kStatusEveryMs = 100.0; // how often the recorder's figures are read while the viewer is visible
@@ -72,7 +42,6 @@ constexpr float kFallbackH = 180.f;
 constexpr char kPlaceKey[] = "viewer-place";
 constexpr int kMaxShownWidth = 1600;               // the picture handed to the window is at most this wide (it is made smaller by a whole factor)
 constexpr long long kMaxTargetPixels = 12000000;   // the game's window, in the render target's pixels, may not be bigger than about 4K
-constexpr int kLiveAttachWaitMs = 5000;            // how long the open waits for the writer to take the live tap before it opens the file as it is
 
 void toast(std::string const& text, NotificationIcon icon, float seconds) noexcept {
 	try {
@@ -90,43 +59,6 @@ ltl::ui::RecStatus::State toUi(ltl::rec::Recorder::State s) {
 		case R::Stopped: return ltl::ui::RecStatus::State::Stopped;
 	}
 	return ltl::ui::RecStatus::State::NoSession;
-}
-
-// The job the worker thread runs to open the recording of the editor that is open. It captures copies and shared pointers only:
-// the recorder host may be torn down (game exit) while it runs.
-//   1. wait until the writer has flushed what it was given: until the hub has heard that it is attached (the writer flushes the file
-//      first) or, with no hub, until the barrier is released, so that the file holds what the recorder had written;
-//   2. find the file THIS editor session writes: the store's last successful open must be newer than the one before the session;
-//   3. open and scan it (the file is still being written: the reader takes what is flushed); with the hub, join the session being
-//      recorded to it, so that the engine goes on with what is written from now on. `live` says whether that was done.
-// The writer being too busy to take the hub within kLiveAttachWaitMs is not an error: the file is opened as it is (not live; the
-// picture is then stale as soon as the hub does attach, and the viewer opens the recording again by itself).
-ltl::ui::AsyncOpen::Job openJob(RecordingSource src, ltl::replay::EngineConfig cfg, std::shared_ptr<std::atomic<bool>> live) {
-	return [src = std::move(src), cfg, live = std::move(live)](ltl::replay::ScanControl& ctl) -> ltl::Result<std::unique_ptr<ltl::replay::ReplayEngine>> {
-		using namespace std::chrono;
-		bool hubReady = false;
-		if (src.live) {
-			const auto giveUp = steady_clock::now() + milliseconds(kLiveAttachWaitMs);
-			while (!(hubReady = src.live->status().attached)) {
-				if (ctl.cancel.load()) return ltl::fail(ltl::ErrorCode::InvalidState, "cancelled");
-				if (steady_clock::now() >= giveUp) break;
-				std::this_thread::sleep_for(milliseconds(5));
-			}
-		} else if (src.barrier) {
-			const auto giveUp = steady_clock::now() + seconds(5);
-			while (!src.barrier->wait(milliseconds(50))) {
-				if (ctl.cancel.load()) return ltl::fail(ltl::ErrorCode::InvalidState, "cancelled");
-				if (steady_clock::now() >= giveUp) break;  // the writer is busy: open what the file has
-			}
-		}
-		if (!src.store) return ltl::fail(ltl::ErrorCode::InvalidState, "there is no recording store");
-		const auto report = src.store->lastOpen();
-		if (report.sequence <= src.openedBefore || report.file.empty())
-			return ltl::fail(ltl::ErrorCode::InvalidState, "this editor session has no recording file (see the Geometry Dash log)");
-		const auto path = src.dir / report.file;
-		if (hubReady) return ltl::ui::AsyncOpen::liveFileJob(path, src.live, cfg, live)(ctl);
-		return ltl::ui::AsyncOpen::fileJob(path, cfg)(ctl);
-	};
 }
 
 // OpenGL keeps an error flag; errors that earlier code left there must not be taken for the read-back's.
@@ -221,15 +153,11 @@ bool ViewerController::setup() {
 	cfg.ui.windowButton = false;  // offered only while the "Separate window" setting is on (syncWindowButton)
 	m_viewer = std::make_unique<ltl::ui::Viewer>(m_bridge, cfg);
 	m_viewer->setWindowButton(false);  // offered only while the "Separate window" setting is on (syncWindowButton)
+	m_viewer->setExportButton(true);
 	m_windowButton = false;
 	m_chrome = ChromeNode::create();
 	if (!m_chrome) return false;
 	this->addChild(m_chrome, 1);
-#ifdef GEODE_IS_MOBILE
-	auto* touches = TouchCatcher::create();
-	if (!touches) return false;
-	this->addChild(touches);
-#endif
 	this->setVisible(false);  // a closed viewer costs the scene traversal one branch
 
 	CCSize const win = CCDirector::sharedDirector()->getWinSize();
@@ -306,9 +234,7 @@ void ViewerController::update(float) {
 				m_reload = false;
 				beginOpen();
 			}
-#ifndef GEODE_IS_MOBILE
 			if (!m_win) pollPointer(now);  // with the window open the pointer is the window's, not the game's
-#endif
 			if (auto engine = m_viewer->pollLoading()) adoptEngine(std::move(engine));
 			if (m_layer && m_layer->failed()) {
 				dropPicture();
@@ -415,19 +341,20 @@ void ViewerController::beginOpen() {
 	}
 	m_openHub = src.live;  // null when the writer did not take the attach: the engine is then not live
 	m_openLive = std::make_shared<std::atomic<bool>>(false);
-	m_viewer->startLoading(openJob(std::move(src), ltl::settings::engineConfig(s), m_openLive));
+	m_viewer->startLoading(recordingOpenJob(std::move(src), ltl::settings::engineConfig(s), m_openLive));
 }
 
 void ViewerController::adoptEngine(std::unique_ptr<ltl::replay::ReplayEngine> engine) {
 	dropPicture();  // the old picture (a reload) goes first: no frame is drawn from it after the new one is ready
 	ltl::ui::Rect const r = m_viewer->contentRect();
 	CCSize const size = r.isEmpty() ? CCSize(kFallbackW, kFallbackH) : CCSize(static_cast<float>(r.width()), static_cast<float>(r.height()));
-	ReplayLayer* layer = ReplayLayer::create(std::move(engine), size, ltl::settings::viewConfig(settings()));
+	ReplayLayer* layer = ReplayLayer::create(std::move(engine), size, gameViewConfig(settings()));
 	if (!layer) {
 		releaseLive();  // the feed that was attached for this picture has no reader now
 		m_viewer->showError("The picture could not be started: the game's block sprites were not found (see the Geometry Dash log).");
 		return;
 	}
+	layer->setOptions({m_settings.showBackground, m_settings.showGrid});
 	layer->setFrameHooks(&m_bridge);
 	this->addChild(layer, 0);
 	m_layer = layer;
@@ -466,6 +393,8 @@ void ViewerController::syncSettings() {
 	m_settings = s;
 	ltl::ui::ViewerConfig cfg = ltl::settings::viewerConfig(s);
 	cfg.ui.windowButton = m_windowButton;  // the window button is this controller's to decide (syncWindowButton)
+	cfg.ui.exportButton = true;
+	if (m_layer) m_layer->setOptions({s.showBackground, s.showGrid});
 	m_viewer->applyConfig(cfg);
 	syncWindowButton();
 	m_dirty = true;
@@ -523,46 +452,6 @@ bool ViewerController::live() const noexcept {
 bool ViewerController::modal() const noexcept {
 	return live() && m_viewer->mode() == ltl::ui::Mode::Fullscreen;
 }
-
-#ifdef GEODE_IS_MOBILE
-bool ViewerController::touchBegan(int id, CCPoint p) noexcept {
-	try {
-		if (!live()) return false;
-		if (m_touchId != -1) return modal();  // a second finger: ignored, and kept from the editor when fullscreen
-		syncScreen();
-		bool const taken = m_viewer->pointerDown({p.x, p.y}, steadyNowMs()) || modal();
-		if (taken) m_touchId = id;
-		return taken;
-	} catch (std::exception const& e) {
-		fail("touchBegan", e.what());
-	} catch (...) {
-		fail("touchBegan", "unknown exception");
-	}
-	return false;
-}
-
-void ViewerController::touchMoved(int id, CCPoint p) noexcept {
-	try {
-		if (id == m_touchId && live()) m_viewer->pointerMove({p.x, p.y}, steadyNowMs());
-	} catch (...) {
-		fail("touchMoved", "exception");
-	}
-}
-
-void ViewerController::touchEnded(int id, CCPoint p, bool cancelled) noexcept {
-	try {
-		if (id != m_touchId) return;
-		m_touchId = -1;
-		if (!m_viewer) return;
-		double const now = steadyNowMs();
-		if (cancelled) m_viewer->pointerCancel();
-		else m_viewer->pointerUp({p.x, p.y}, now);
-		m_viewer->pointerMove({-1e6, -1e6}, now);  // a lifted finger hovers over nothing
-	} catch (...) {
-		fail("touchEnded", "exception");
-	}
-}
-#endif
 
 bool ViewerController::primaryButton(bool down) noexcept {
 	try {
@@ -643,6 +532,33 @@ void ViewerController::hostReload() {
 	if (m_viewer && m_viewer->session() && m_viewer->session()->liveStale()) m_reloadAuto = true;  // what is shown went out of date
 	m_dirty = true;
 	setTicking(true);
+}
+
+void ViewerController::hostExportVideo() {
+	ExportPopup::setAreaPicker([](std::function<void(std::optional<ltl::view::Rect>)> done) {
+		if (ViewerController* self = ViewerController::current()) self->pickArea(std::move(done));
+		else if (done) done(std::nullopt);
+	});
+	ExportPopup::open(true);
+}
+
+void ViewerController::pickArea(std::function<void(std::optional<ltl::view::Rect>)> done) {
+	ltl::ui::Mode const before = m_viewer->mode();
+	m_viewer->setMode(ltl::ui::Mode::Hidden);  // the editor underneath is what the drag is made on
+	m_dirty = true;
+	bool const started = AreaSelect::show([before, done = std::move(done)](std::optional<ltl::view::Rect> area) mutable {
+		if (ViewerController* self = ViewerController::current()) {
+			self->m_viewer->setMode(before);
+			self->m_dirty = true;
+			self->setTicking(true);
+		}
+		if (done) done(area);
+	});
+	if (!started) {
+		m_viewer->setMode(before);
+		toast("Choosing an area needs the editor to be open.", NotificationIcon::Warning, 3.f);
+		if (done) done(std::nullopt);
+	}
 }
 
 void ViewerController::hostNotice(const std::string& text) {

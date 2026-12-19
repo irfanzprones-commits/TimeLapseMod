@@ -39,6 +39,8 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -74,12 +76,6 @@ public:
 	bool scroll(double notches) noexcept;     // > 0: the wheel turned away from the user (zoom in)
 	bool action(ltl::ui::Action a) noexcept;  // a hotkey
 	bool escape() noexcept;                   // Escape: leaves fullscreen
-#ifdef GEODE_IS_MOBILE
-	// One finger, as the viewer's pointer (screen points). touchBegan says whether the viewer took the finger.
-	bool touchBegan(int id, cocos2d::CCPoint p) noexcept;
-	void touchMoved(int id, cocos2d::CCPoint p) noexcept;
-	void touchEnded(int id, cocos2d::CCPoint p, bool cancelled) noexcept;
-#endif
 	// The viewer covers the whole screen and everything underneath is blocked: no keys and no mouse reach the editor.
 	bool modal() const noexcept;
 
@@ -98,6 +94,7 @@ private:
 		explicit Bridge(ViewerController& owner) : m_(owner) {}
 		void addBookmark() override { m_.hostAddBookmark(); }
 		void reload() override { m_.hostReload(); }
+		void exportVideo() override { m_.hostExportVideo(); }
 		void requestWindow(bool on) override { m_.hostRequestWindow(on); }
 		void stateChanged() override { m_.hostStateChanged(); }
 		void placeSettled() override { m_.hostPlaceSettled(); }
@@ -116,6 +113,8 @@ private:
 
 	void hostAddBookmark();
 	void hostReload();
+	void hostExportVideo();
+	void pickArea(std::function<void(std::optional<ltl::view::Rect>)> done);  // hides the viewer while the editor is shown for a drag
 	void hostRequestWindow(bool on);
 	void hostStateChanged();
 	void hostPlaceSettled();
@@ -139,9 +138,6 @@ private:
 	void handleWindowFault();
 
 	bool live() const noexcept;  // the viewer is visible and working
-#ifdef GEODE_IS_MOBILE
-	int m_touchId = -1;          // the finger the viewer is following
-#endif
 	void setTicking(bool on);
 	void syncScreen();
 	void refreshStatus(double nowMs, bool force);

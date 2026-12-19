@@ -135,30 +135,6 @@ class $modify(LTLevelEditorLayer, LevelEditorLayer) {
 // scene. onExitEditor does NOT end it: the "Exit" button may only open a confirmation that can be cancelled;
 // if it does leave the editor, the sentinel's onExit ends the session.
 class $modify(LTEditorPauseLayer, EditorPauseLayer) {
-#ifdef GEODE_IS_MOBILE
-	// Phones have no Alt+T: a button in the editor's pause menu opens the viewer.
-	bool init(LevelEditorLayer* layer) {
-		if (!EditorPauseLayer::init(layer)) return false;
-		ltl::gd::guarded("EditorPauseLayer::init", [&] {
-			auto* sprite = ButtonSprite::create("Timelapse");
-			sprite->setScale(0.6f);
-			auto* button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(LTEditorPauseLayer::onTimelapse));
-			button->setID("timelapse-button"_spr);
-			auto* menu = CCMenu::create();
-			menu->setID("timelapse-menu"_spr);
-			auto const size = CCDirector::sharedDirector()->getWinSize();
-			menu->setPosition({size.width / 2.f, size.height - 22.f});
-			menu->addChild(button);
-			this->addChild(menu, 10);
-		});
-		return true;
-	}
-	void onTimelapse(CCObject*) {
-		ltl::gd::guarded("onTimelapse", [&] {
-			if (auto* viewer = ltl::gd::ViewerController::current()) viewer->action(ltl::ui::Action::TogglePanel);
-		});
-	}
-#endif
 	void onSaveAndExit(CCObject* sender) {
 		ltl::gd::guarded("onSaveAndExit", [&] {
 			log::info("[LTL] editor CLOSE requested: onSaveAndExit t={:.1f}ms", nowMs());

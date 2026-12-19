@@ -1,13 +1,16 @@
-// Phase 5: the replay layer (see replay_layer.hpp). Option A of the design, simplified:
-//   * object sprites come from the game's own sprite frames: ObjectToolbox::intKeyToFrame(key) names the frame,
-//     CCSpriteFrameCache holds it. Only the base frame is drawn.
-//   * one CCSpriteBatchNode per (texture, z layer); sprites are pooled: a sprite that is not needed is hidden and kept for
-//     the next object, never removed from the batch (CCSpriteBatchNode::removeChild moves every quad behind it).
+// The replay layer (see replay_layer.hpp).
+//   * objects are drawn from prototypes the game builds (gd/object_book.cpp): a list of textured rectangles per object type. The pure
+//     QuadStore (core/view/quads.cpp) turns the prototype of every drawn object into coloured quads in the game's draw order; the
+//     QuadNode below uploads them to one vertex buffer and draws them with one call per run of the same texture and blend mode.
 //   * the level's coordinates live in one content node: scale = the camera's zoom, position = where the camera looks.
+//   * behind the objects: the level's background art (a sprite), the ground and the grid (quads in the same node).
 //   * the layer clips itself with the GL scissor box in visit().
-// What this does NOT reproduce: per-object z order inside a z layer, detail sprites, glow, blending, HSV and opacity of colour
-// channels, animations, particles. Colours are approximate (see core/view/colors.hpp).
 #include "gd/replay_layer.hpp"
+
+#include <cstdio>
+
+#include "core/view/quads.hpp"
+#include "gd/object_book.hpp"
 
 #include <Geode/Geode.hpp>
 
@@ -33,22 +36,6 @@ using Clock = std::chrono::steady_clock;
 double nowMs() { return steadyNowMs(); }  // the clock of the viewer's input and frame hooks (gd/steady_clock.hpp)
 double msSince(Clock::time_point t0) {
 	return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
-}
-
-constexpr std::uint32_t kMaxKey = 8192;  // object ids above this are drawn with the box frame (GD's ids stay far below it)
-constexpr int kCellZ = -1000000;         // the aggregate layer is below every object batch,
-constexpr int kHighlightZ = 1000000;     // the change highlights above all of them
-constexpr int kMaxZ = 64;                // GD's z layers run from -3 (B4) to 11 (T4); a recording with another value is drawn in the nearest
-                                         // of -kMaxZ..kMaxZ, so that a damaged file cannot make one batch node per value
-
-int clampZ(std::int32_t z) { return z < -kMaxZ ? -kMaxZ : (z > kMaxZ ? kMaxZ : static_cast<int>(z)); }
-
-ccColor3B tint(ltl::view::Rgb c) { return ccColor3B{c.r, c.g, c.b}; }
-
-GLubyte toByte(float alpha) {
-	if (!(alpha > 0.f)) return 0;  // also NaN
-	if (alpha >= 1.f) return 255;
-	return static_cast<GLubyte>(alpha * 255.f + 0.5f);
 }
 
 // While it lives, drawing is clipped to the node's rectangle (in the screen's points). Restores the state it found.
@@ -85,311 +72,358 @@ private:
 
 } // namespace
 
-// ------------------------------------------------------------------------------------------------ the frames
 
-struct FrameInfo {
-	CCSpriteFrame* frame = nullptr;  // retained by the FrameBook
-	CCTexture2D* texture = nullptr;
-	float w = 30.f, h = 30.f;        // natural size in level units
-	bool tried = false;
-};
-
-// Object type -> sprite frame, found lazily and kept. Also answers the view's "how big is this object" (the frame's size in
-// points, which is level units: GD's blocks are 30 points wide).
-class FrameBook final : public ltl::view::IObjectMetrics {
-public:
-	FrameBook() : m_byKey(kMaxKey) {}
-	FrameBook(FrameBook const&) = delete;
-	FrameBook& operator=(FrameBook const&) = delete;
-	~FrameBook() override {
-		for (auto& fi : m_byKey)
-			if (fi.frame) fi.frame->release();
-		if (m_box.frame) m_box.frame->release();
-	}
-
-	// The plain block's frame: used for boxes, cells and highlights, and for every object whose own frame cannot be found.
-	bool initBox() {
-		for (int key : {1, 2, 3, 4, 5, 6, 7, 8, 9, 39, 40, 103}) {
-			m_box = lookup(key);
-			if (m_box.frame) return true;
-		}
-		return false;
-	}
-	FrameInfo const& box() const { return m_box; }
-
-	// Never has a null frame once initBox() succeeded.
-	FrameInfo const& get(std::uint32_t key) const {
-		if (key >= kMaxKey) return m_box;
-		FrameInfo& fi = m_byKey[key];
-		if (!fi.tried) fi = lookup(static_cast<int>(key));
-		return fi.frame ? fi : m_box;
-	}
-
-	ltl::view::Size naturalSize(std::uint32_t key) const override {
-		FrameInfo const& fi = get(key);
-		return {static_cast<double>(fi.w), static_cast<double>(fi.h)};
-	}
-
-private:
-	static FrameInfo lookup(int key) {
-		FrameInfo fi;
-		fi.tried = true;
-		auto* toolbox = ObjectToolbox::sharedState();
-		auto* cache = CCSpriteFrameCache::sharedSpriteFrameCache();
-		if (!toolbox || !cache) return fi;
-		char const* name = toolbox->intKeyToFrame(key);
-		if (!name || !*name) return fi;
-		CCSpriteFrame* frame = cache->spriteFrameByName(name);
-		if (!frame) return fi;
-		CCTexture2D* texture = frame->getTexture();
-		if (!texture) return fi;  // a batch node cannot be made without one
-		frame->retain();
-		fi.frame = frame;
-		fi.texture = texture;
-		CCSize const& size = frame->getOriginalSize();
-		if (size.width > 0.f && size.height > 0.f) {
-			fi.w = size.width;
-			fi.h = size.height;
-		}
-		return fi;
-	}
-
-	mutable std::vector<FrameInfo> m_byKey;
-	FrameInfo m_box;
-};
-
-// ------------------------------------------------------------------------------------------------ the port
+// ------------------------------------------------------------------------------------------------ the quad node
 
 namespace {
 
-struct SpriteRef {
-	CCSprite* sprite = nullptr;
-	CCSpriteFrame* frame = nullptr;  // the frame the sprite shows now (the FrameBook keeps it alive)
+// A run of plain quads of one texture, drawn before or after the objects.
+struct Strip {
+	std::uint16_t texture = 0;
+	bool premultiplied = true;
+	std::vector<ltl::view::RenderQuad> quads;
 };
 
-struct Batch {
-	CCSpriteBatchNode* node = nullptr;  // a child of the content node
-	std::vector<SpriteRef> idle;        // hidden sprites, ready for the next object
-	std::size_t total = 0;              // sprites created for this batch
-};
-
-struct BatchKey {
-	CCTexture2D* texture = nullptr;
-	int z = 0;
-	bool operator==(BatchKey const& o) const { return texture == o.texture && z == o.z; }
-};
-struct BatchKeyHash {
-	std::size_t operator()(BatchKey const& k) const noexcept {
-		return std::hash<void*>{}(static_cast<void*>(k.texture)) * 31u + std::hash<int>{}(k.z);
+class SharedIndices {
+public:
+	~SharedIndices() {
+		if (m_ibo) glDeleteBuffers(1, &m_ibo);
 	}
-};
+	GLuint get(std::size_t quads) {
+		if (!m_ibo) glGenBuffers(1, &m_ibo);
+		if (quads > m_capacity) {
+			std::size_t const capacity = std::max(quads, m_capacity + m_capacity / 2 + 1024);
+			std::vector<std::uint32_t> indices(capacity * 6);
+			for (std::size_t i = 0; i < capacity; ++i) {
+				auto const v = static_cast<std::uint32_t>(i * 4);
+				indices[i * 6 + 0] = v + 0;
+				indices[i * 6 + 1] = v + 1;
+				indices[i * 6 + 2] = v + 2;
+				indices[i * 6 + 3] = v + 2;
+				indices[i * 6 + 4] = v + 1;
+				indices[i * 6 + 5] = v + 3;
+			}
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ibo);
+			glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indices.size() * sizeof(std::uint32_t)), indices.data(), GL_STATIC_DRAW);
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+			m_capacity = capacity;
+		}
+		return m_ibo;
+	}
 
-// A set of sprites that follow a list that changes every frame (the cell quads, the highlights).
-struct Overlay {
-	Batch* batch = nullptr;
-	std::vector<SpriteRef> sprites;
-	std::size_t shown = 0;
+private:
+	GLuint m_ibo = 0;
+	std::size_t m_capacity = 0;
 };
 
 } // namespace
 
+// Draws a QuadStore (the objects) between two lists of plain strips (what is behind them and what is over them).
+class QuadNode final : public CCNode {
+public:
+	static QuadNode* create(ObjectBook& book) {
+		auto* ret = new (std::nothrow) QuadNode(book);
+		if (ret && ret->init()) {
+			ret->setShaderProgram(CCShaderCache::sharedShaderCache()->programForKey(kCCShader_PositionTextureColor));
+			ret->autorelease();
+			return ret;
+		}
+		delete ret;
+		return nullptr;
+	}
+	~QuadNode() override {
+		if (m_vbo) glDeleteBuffers(1, &m_vbo);
+	}
+
+	ltl::view::QuadStore& store() {
+		m_dirty = true;
+		return m_store;
+	}
+	std::vector<Strip>& under() {
+		m_dirty = true;
+		return m_under;
+	}
+	std::vector<Strip>& over() {
+		m_dirty = true;
+		return m_over;
+	}
+	std::size_t quadCount() const { return m_all.size(); }
+
+	void draw() override {
+		if (!m_pShaderProgram) return;
+		assemble();
+		if (m_all.empty()) return;
+
+		ccGLEnable(m_eGLServerState);
+		m_pShaderProgram->use();
+		m_pShaderProgram->setUniformsForBuiltins();
+		ccGLEnableVertexAttribs(kCCVertexAttribFlag_PosColorTex);
+
+		glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_indices.get(m_all.size()));
+		using V = ltl::view::QuadVertex;
+		glVertexAttribPointer(kCCVertexAttrib_Position, 3, GL_FLOAT, GL_FALSE, sizeof(V), reinterpret_cast<void*>(offsetof(V, x)));
+		glVertexAttribPointer(kCCVertexAttrib_Color, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(V), reinterpret_cast<void*>(offsetof(V, r)));
+		glVertexAttribPointer(kCCVertexAttrib_TexCoords, 2, GL_FLOAT, GL_FALSE, sizeof(V), reinterpret_cast<void*>(offsetof(V, u)));
+		for (ltl::view::DrawRun const& run : m_runs) {
+			CCTexture2D* texture = m_book.texture(run.texture);
+			if (!texture || run.count == 0) continue;
+			ccGLBindTexture2D(texture->getName());
+			if (run.additive) ccGLBlendFunc(GL_SRC_ALPHA, GL_ONE);
+			else if (run.premultiplied) ccGLBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+			else ccGLBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(run.count * 6), GL_UNSIGNED_INT,
+			               reinterpret_cast<void*>(static_cast<std::uintptr_t>(run.first * 6 * sizeof(std::uint32_t))));
+		}
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+		ccGLBlendFunc(CC_BLEND_SRC, CC_BLEND_DST);
+	}
+
+private:
+	explicit QuadNode(ObjectBook& book) : m_book(book) {}
+
+	// Puts strips, objects and strips into one buffer, in drawing order, when anything changed.
+	void assemble() {
+		m_store.rebuild();
+		if (!m_dirty) return;
+		m_dirty = false;
+		m_all.clear();
+		m_runs.clear();
+		auto addStrip = [&](Strip const& s) {
+			if (s.quads.empty()) return;
+			m_runs.push_back(ltl::view::DrawRun{s.texture, false, s.premultiplied, m_all.size(), s.quads.size()});
+			m_all.insert(m_all.end(), s.quads.begin(), s.quads.end());
+		};
+		for (Strip const& s : m_under) addStrip(s);
+		std::size_t const first = m_all.size();
+		m_all.insert(m_all.end(), m_store.quads().begin(), m_store.quads().end());
+		for (ltl::view::DrawRun run : m_store.runs()) {
+			run.first += first;
+			m_runs.push_back(run);
+		}
+		for (Strip const& s : m_over) addStrip(s);
+
+		if (m_all.empty()) return;
+		if (!m_vbo) glGenBuffers(1, &m_vbo);
+		glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+		if (m_all.size() > m_capacity) m_capacity = m_all.size() + m_all.size() / 2 + 256;
+		glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(m_capacity * sizeof(ltl::view::RenderQuad)), nullptr, GL_STREAM_DRAW);
+		glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(m_all.size() * sizeof(ltl::view::RenderQuad)), m_all.data());
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+	}
+
+	ObjectBook& m_book;
+	ltl::view::QuadStore m_store;
+	std::vector<Strip> m_under, m_over;
+	std::vector<ltl::view::RenderQuad> m_all;
+	std::vector<ltl::view::DrawRun> m_runs;
+	SharedIndices m_indices;
+	GLuint m_vbo = 0;
+	std::size_t m_capacity = 0;
+	bool m_dirty = true;
+};
+
+// ------------------------------------------------------------------------------------------------ the port
+
 class ReplayPort final : public ltl::view::IScenePort {
 public:
-	ReplayPort(CCNode* content, CCLayerColor* background, FrameBook& book) : m_content(content), m_background(background), m_book(book) { m_slots.emplace_back(); }
+	ReplayPort(CCNode& host, CCNode& content, CCLayerColor& background, QuadNode& quads, ObjectBook& book)
+		: m_host(host), m_content(content), m_background(background), m_quads(quads), m_book(book) {
+		m_slots.push_back(false);
+		m_quads.under().resize(kStrips);
+		m_quads.over().resize(1);
+		for (Strip& s : m_quads.under()) s.texture = book.whiteTexture();
+		m_quads.over()[0].texture = book.whiteTexture();
+	}
 
 	ltl::view::NodeId createObject(ltl::view::ObjectVisual const& v) override {
-		Slot s;
-		if (!bind(s, v)) return ltl::view::kNoNode;
+		if (!draw(0, v)) return ltl::view::kNoNode;
 		ltl::view::NodeId id;
-		if (!m_freeSlots.empty()) {
-			id = m_freeSlots.back();
-			m_freeSlots.pop_back();
-			m_slots[id] = s;
+		if (!m_free.empty()) {
+			id = m_free.back();
+			m_free.pop_back();
 		} else {
 			id = static_cast<ltl::view::NodeId>(m_slots.size());
-			m_slots.push_back(s);
+			m_slots.push_back(false);
 		}
+		m_slots[id] = true;
+		draw(id, v);
 		++m_inUse;
 		return id;
 	}
 
 	void updateObject(ltl::view::NodeId id, ltl::view::ObjectVisual const& v) override {
 		if (!valid(id)) return;
-		// A failure here leaves the sprite as it was (stale, not broken): there is nothing better to do with one object.
-		if (!bind(m_slots[id], v)) ++m_updateFailures;
+		if (!draw(id, v)) ++m_updateFailures;
 	}
 
 	void destroyObject(ltl::view::NodeId id) override {
 		if (!valid(id)) return;
-		Slot& s = m_slots[id];
-		hide(s);
-		s = Slot{};
-		m_freeSlots.push_back(id);
+		m_quads.store().erase(id);
+		m_slots[id] = false;
+		m_free.push_back(id);
 		--m_inUse;
 	}
 
 	void setCells(ltl::view::CellQuad const* quads, std::size_t count) override {
-		FrameInfo const& box = m_book.box();
-		count = prepare(m_cells, kCellZ, count);
-		for (std::size_t i = 0; i < count; ++i) {
-			ltl::view::CellQuad const& q = quads[i];
-			CCSprite* sp = m_cells.sprites[i].sprite;
-			sp->setPosition(CCPoint(q.x, q.y));
-			sp->setScaleX(q.size / box.w);
-			sp->setScaleY(q.size / box.h);
-			sp->setColor(tint(q.color));
-			sp->setOpacity(toByte(q.alpha));
-			if (i >= m_cells.shown) sp->setVisible(true);
-		}
-		for (std::size_t i = count; i < m_cells.shown; ++i) m_cells.sprites[i].sprite->setVisible(false);
-		m_cells.shown = count;
+		Strip& strip = m_quads.under()[kCells];
+		strip.quads.clear();
+		strip.quads.reserve(count);
+		for (std::size_t i = 0; i < count; ++i) strip.quads.push_back(ltl::view::solidQuad(quads[i].x, quads[i].y, quads[i].size, quads[i].size, 0.f, quads[i].color, quads[i].alpha));
 	}
 
 	void setHighlights(ltl::view::HighlightQuad const* quads, std::size_t count) override {
-		FrameInfo const& box = m_book.box();
-		count = prepare(m_highlights, kHighlightZ, count);
-		for (std::size_t i = 0; i < count; ++i) {
-			ltl::view::HighlightQuad const& q = quads[i];
-			CCSprite* sp = m_highlights.sprites[i].sprite;
-			sp->setPosition(CCPoint(q.x, q.y));
-			sp->setScaleX(q.w / box.w);
-			sp->setScaleY(q.h / box.h);
-			sp->setRotation(q.rotation);
-			sp->setColor(tint(q.color));
-			sp->setOpacity(toByte(q.alpha));
-			if (i >= m_highlights.shown) sp->setVisible(true);
-		}
-		for (std::size_t i = count; i < m_highlights.shown; ++i) m_highlights.sprites[i].sprite->setVisible(false);
-		m_highlights.shown = count;
+		Strip& strip = m_quads.over()[0];
+		strip.quads.clear();
+		strip.quads.reserve(count);
+		for (std::size_t i = 0; i < count; ++i) strip.quads.push_back(ltl::view::solidQuad(quads[i].x, quads[i].y, quads[i].w, quads[i].h, quads[i].rotation, quads[i].color, quads[i].alpha));
 	}
 
 	void setView(ltl::view::Camera const& camera, ltl::view::Size viewport) override {
-		m_background->setContentSize(CCSize(static_cast<float>(viewport.w), static_cast<float>(viewport.h)));
+		m_camera = camera;
+		m_viewport = viewport;
+		m_viewKnown = true;
+		m_background.setContentSize(CCSize(static_cast<float>(viewport.w), static_cast<float>(viewport.h)));
 		double const zoom = camera.zoom;
-		m_content->setScale(static_cast<float>(zoom));
-		m_content->setPosition(CCPoint(static_cast<float>(viewport.w * 0.5 - camera.center.x * zoom), static_cast<float>(viewport.h * 0.5 - camera.center.y * zoom)));
+		m_content.setScale(static_cast<float>(zoom));
+		m_content.setPosition(CCPoint(static_cast<float>(viewport.w * 0.5 - camera.center.x * zoom), static_cast<float>(viewport.h * 0.5 - camera.center.y * zoom)));
+		rebuildBackdrop();
 	}
 
-	void setBackground(ltl::view::Rgb color) override { m_background->setColor(tint(color)); }
-
-	std::size_t spritesOwned() const {
-		std::size_t n = m_cells.sprites.size() + m_highlights.sprites.size();
-		for (auto const& [key, batch] : m_batches) n += batch->total;
-		return n;
+	void setBackground(ltl::view::Rgb color) override {
+		m_background.setColor(ccColor3B{color.r, color.g, color.b});
+		m_style.background = color;
+		applyArt();
 	}
-	std::size_t spritesInUse() const { return m_inUse; }
-	std::size_t updateFailures() const { return m_updateFailures; }
+
+	void setLevelStyle(ltl::view::LevelStyle const& style) override {
+		m_style = style;
+		m_styleKnown = true;
+		applyArt();
+		rebuildBackdrop();
+	}
+
+	void setOptions(ReplayLayer::Options const& options) {
+		m_options = options;
+		applyArt();
+		rebuildBackdrop();
+	}
+
+	std::size_t quads() const { return m_quads.quadCount(); }
+	std::size_t inUse() const { return m_inUse; }
 
 private:
-	struct Slot {
-		SpriteRef ref;
-		Batch* batch = nullptr;
-	};
+	static constexpr std::size_t kGround = 0, kLine = 1, kGrid = 2, kCells = 3, kStrips = 4;
 
-	bool valid(ltl::view::NodeId id) const { return id != ltl::view::kNoNode && id < m_slots.size() && m_slots[id].ref.sprite != nullptr; }
+	bool valid(ltl::view::NodeId id) const { return id != ltl::view::kNoNode && id < m_slots.size() && m_slots[id]; }
 
-	Batch* batchFor(CCTexture2D* texture, int z) {
-		BatchKey const key{texture, z};
-		auto it = m_batches.find(key);
-		if (it != m_batches.end()) return it->second.get();
-		CCSpriteBatchNode* node = CCSpriteBatchNode::createWithTexture(texture, 256);
-		if (!node) return nullptr;
-		m_content->addChild(node, z);
-		auto batch = std::make_unique<Batch>();
-		batch->node = node;
-		Batch* raw = batch.get();
-		m_batches.emplace(key, std::move(batch));
-		return raw;
-	}
-
-	SpriteRef newSprite(Batch& batch, CCSpriteFrame* frame) {
-		SpriteRef r;
-		CCSprite* sp = CCSprite::createWithSpriteFrame(frame);
-		if (!sp) return r;
-		batch.node->addChild(sp);
-		++batch.total;
-		r.sprite = sp;
-		r.frame = frame;
-		return r;
-	}
-
-	// An idle sprite of the batch, or a new one. It is visible, in whatever state it was left.
-	SpriteRef take(Batch& batch, CCSpriteFrame* frame) {
-		if (!batch.idle.empty()) {
-			SpriteRef r = batch.idle.back();
-			batch.idle.pop_back();
-			r.sprite->setVisible(true);
-			return r;
-		}
-		return newSprite(batch, frame);
-	}
-
-	void hide(Slot& s) {
-		if (!s.ref.sprite) return;
-		s.ref.sprite->setVisible(false);
-		if (s.batch) s.batch->idle.push_back(s.ref);
-	}
-
-	// Gives the slot the sprite that shows `v`: its frame (or the box when v is a Box), in the batch of its texture and z layer.
-	bool bind(Slot& s, ltl::view::ObjectVisual const& v) {
-		bool const box = v.lod != ltl::view::Lod::Full;
-		FrameInfo const& fi = box ? m_book.box() : m_book.get(v.key);
-		if (!fi.frame) return false;
-		Batch* batch = batchFor(fi.texture, clampZ(v.zLayer));
-		if (!batch) return false;
-		if (s.batch != batch) {
-			SpriteRef r = take(*batch, fi.frame);
-			if (!r.sprite) return false;
-			hide(s);  // the old sprite goes back to its own batch
-			s.ref = r;
-			s.batch = batch;
-		}
-		CCSprite* sp = s.ref.sprite;
-		if (s.ref.frame != fi.frame) {
-			sp->setDisplayFrame(fi.frame);
-			s.ref.frame = fi.frame;
-		}
-		sp->setPosition(CCPoint(v.x, v.y));
-		sp->setRotation(v.rotation);
-		if (box) {
-			sp->setScaleX(v.width * v.scaleX / fi.w);
-			sp->setScaleY(v.height * v.scaleY / fi.h);
-			sp->setFlipX(false);
-			sp->setFlipY(false);
+	// Makes the quads of `v` under the handle `id` (id 0: only checks that the object can be drawn).
+	bool draw(ltl::view::NodeId id, ltl::view::ObjectVisual const& v) {
+		ltl::view::ObjectProto box;
+		ltl::view::ObjectProto const* proto = nullptr;
+		if (v.lod != ltl::view::Lod::Full) {  // only when the view is configured to use boxes
+			ltl::view::ProtoPart part;
+			float const hw = v.width * 0.5f, hh = v.height * 0.5f;
+			part.pos = {{{-hw, hh}, {-hw, -hh}, {hw, hh}, {hw, -hh}}};
+			part.uv = {{{0.f, 0.f}, {0.f, 1.f}, {1.f, 0.f}, {1.f, 1.f}}};
+			part.texture = m_book.whiteTexture();
+			box.parts.push_back(part);
+			proto = &box;
 		} else {
-			sp->setScaleX(v.scaleX);
-			sp->setScaleY(v.scaleY);
-			sp->setFlipX(v.flipX);
-			sp->setFlipY(v.flipY);
+			proto = m_book.proto(v.key, v.look.text.get(), m_style.art.font);
 		}
-		sp->setColor(tint(v.color));
+		if (!proto) return false;
+		if (id != 0) m_quads.store().set(id, v, *proto);
 		return true;
 	}
 
-	// Makes sure `o` has `count` sprites (as many as can be made); returns how many it has.
-	std::size_t prepare(Overlay& o, int z, std::size_t count) {
-		FrameInfo const& box = m_book.box();
-		if (!o.batch) {
-			o.batch = batchFor(box.texture, z);
-			if (!o.batch) return 0;
+	void applyArt() {
+		bool const wanted = m_options.background && m_styleKnown;
+		if (!wanted) {
+			if (m_art) m_art->setVisible(false);
+			return;
 		}
-		while (o.sprites.size() < count) {
-			SpriteRef r = newSprite(*o.batch, box.frame);
-			if (!r.sprite) break;
-			o.sprites.push_back(r);
+		if (m_artId != m_style.art.background || !m_art) {
+			if (m_art) {
+				m_art->removeFromParent();
+				m_art = nullptr;
+			}
+			m_artId = m_style.art.background;
+			char name[48];
+			std::snprintf(name, sizeof name, "game_bg_%02d_001.png", m_artId);
+			m_art = CCSprite::create(name);
+			if (m_art) {
+				m_art->setAnchorPoint(CCPoint(0.f, 0.f));
+				m_host.addChild(m_art, 1);
+			}
 		}
-		return std::min(count, o.sprites.size());
+		if (!m_art) return;
+		m_art->setVisible(true);
+		m_art->setColor(ccColor3B{m_style.background.r, m_style.background.g, m_style.background.b});
+		CCSize const art = m_art->getContentSize();
+		if (art.width > 0.f && art.height > 0.f && m_viewKnown) {
+			float const scale = std::max(static_cast<float>(m_viewport.w) / art.width, static_cast<float>(m_viewport.h) / art.height);
+			m_art->setScale(scale);
+		}
 	}
 
-	CCNode* m_content;
-	CCLayerColor* m_background;
-	FrameBook& m_book;
-	std::vector<Slot> m_slots;  // index = NodeId; slot 0 is "no node"
-	std::vector<ltl::view::NodeId> m_freeSlots;
-	std::unordered_map<BatchKey, std::unique_ptr<Batch>, BatchKeyHash> m_batches;
-	Overlay m_cells, m_highlights;
+	// The ground and the grid for what the camera sees: made again whenever the camera, the viewport or the style changes.
+	void rebuildBackdrop() {
+		if (!m_viewKnown) return;
+		auto& strips = m_quads.under();
+		strips[kGround].quads.clear();
+		strips[kLine].quads.clear();
+		strips[kGrid].quads.clear();
+		if (m_art && m_options.background) {
+			CCSize const art = m_art->getContentSize();
+			if (art.width > 0.f && art.height > 0.f) m_art->setScale(std::max(static_cast<float>(m_viewport.w) / art.width, static_cast<float>(m_viewport.h) / art.height));
+		}
+		if (!m_options.grid || !m_styleKnown) return;
+		ltl::view::Rect const seen = ltl::view::visibleRect(m_camera, m_viewport);
+		if (m_groundId != m_style.art.ground) {
+			m_groundId = m_style.art.ground;
+			char name[48];
+			std::snprintf(name, sizeof name, "groundSquare_%02d_001.png", m_groundId);
+			CCTexture2D* t = CCTextureCache::sharedTextureCache()->addImage(name, false);
+			m_groundTexture = t ? m_book.adopt(t) : m_book.whiteTexture();
+			m_groundTile = t ? t->getContentSize().width : 128.f;
+			m_groundPremultiplied = t ? t->hasPremultipliedAlpha() : true;
+		}
+		float const tile = m_groundTile > 8.f ? m_groundTile : 128.f;
+		strips[kGround].texture = m_groundTexture;
+		strips[kGround].premultiplied = m_groundPremultiplied;
+		ltl::view::appendGround(seen, tile, m_style.ground, strips[kGround].quads);
+		if (seen.y0 < ltl::view::kGroundY && seen.y1 > ltl::view::kGroundY) {
+			float const thickness = static_cast<float>(2.0 / (m_camera.zoom > 0.0 ? m_camera.zoom : 1.0));
+			strips[kLine].quads.push_back(ltl::view::solidQuad(static_cast<float>(seen.center().x), static_cast<float>(ltl::view::kGroundY), static_cast<float>(seen.width()), thickness, 0.f, m_style.line, 1.f));
+		}
+		ltl::view::Rect above = seen;
+		above.y0 = std::max(above.y0, ltl::view::kGroundY);
+		if (above.y1 > above.y0) ltl::view::appendGrid(above, m_camera.zoom, strips[kGrid].quads);
+	}
+
+	CCNode& m_host;  // the layer: the background art is its child
+	CCNode& m_content;
+	CCLayerColor& m_background;
+	QuadNode& m_quads;
+	ObjectBook& m_book;
+	std::vector<bool> m_slots;  // index = NodeId; slot 0 is "no node"
+	std::vector<ltl::view::NodeId> m_free;
 	std::size_t m_inUse = 0;
 	std::size_t m_updateFailures = 0;
+
+	ltl::view::Camera m_camera;
+	ltl::view::Size m_viewport;
+	bool m_viewKnown = false;
+	ltl::view::LevelStyle m_style;
+	bool m_styleKnown = false;
+	ReplayLayer::Options m_options;
+	CCSprite* m_art = nullptr;  // a child of the layer
+	int m_artId = 0, m_groundId = 0;
+	std::uint16_t m_groundTexture = 0;
+	float m_groundTile = 128.f;
+	bool m_groundPremultiplied = true;
 };
 
 // ------------------------------------------------------------------------------------------------ the layer
@@ -411,9 +445,9 @@ ReplayLayer* ReplayLayer::create(std::unique_ptr<ltl::replay::ReplayEngine> engi
 bool ReplayLayer::setup(std::unique_ptr<ltl::replay::ReplayEngine> engine, CCSize viewport, ltl::view::ViewConfig const& config) {
 	if (!CCLayer::init()) return false;
 	m_engine = std::move(engine);
-	m_book = std::make_unique<FrameBook>();
-	if (!m_book->initBox()) {
-		log::error("[LTL] replay layer: none of the game's block sprite frames could be found; nothing can be drawn");
+	m_book = std::make_unique<ObjectBook>();
+	if (!m_book->init()) {
+		log::error("[LTL] replay layer: the game's object sprites could not be read; nothing can be drawn");
 		return false;
 	}
 	this->ignoreAnchorPointForPosition(true);  // the position is the lower-left corner of the picture
@@ -421,14 +455,21 @@ bool ReplayLayer::setup(std::unique_ptr<ltl::replay::ReplayEngine> engine, CCSiz
 
 	m_background = CCLayerColor::create(ccColor4B{0, 0, 0, 255}, viewport.width, viewport.height);
 	m_content = CCNode::create();
-	if (!m_background || !m_content) return false;
+	m_quads = QuadNode::create(*m_book);
+	if (!m_background || !m_content || !m_quads) return false;
 	this->addChild(m_background, 0);
-	this->addChild(m_content, 1);
+	this->addChild(m_content, 2);  // (the background art, when there is one, is z 1)
+	m_content->addChild(m_quads, 0);
 
-	m_port = std::make_unique<ReplayPort>(m_content, m_background, *m_book);
+	m_port = std::make_unique<ReplayPort>(*this, *m_content, *m_background, *m_quads, *m_book);
 	m_view = std::make_unique<ltl::view::ReplayView>(*m_engine, *m_port, *m_book, config, [] { return nowMs(); });
 	this->scheduleUpdate();
 	return true;
+}
+
+void ReplayLayer::setOptions(Options const& options) {
+	m_options = options;
+	if (m_port) m_port->setOptions(options);
 }
 
 void ReplayLayer::setViewportSize(CCSize size) {
@@ -444,8 +485,8 @@ void ReplayLayer::setActive(bool on) {
 	else this->unscheduleUpdate();
 }
 
-std::size_t ReplayLayer::spritesOwned() const { return m_port ? m_port->spritesOwned() : 0; }
-std::size_t ReplayLayer::spritesInUse() const { return m_port ? m_port->spritesInUse() : 0; }
+std::size_t ReplayLayer::spritesOwned() const { return m_port ? m_port->quads() : 0; }
+std::size_t ReplayLayer::spritesInUse() const { return m_port ? m_port->inUse() : 0; }
 
 void ReplayLayer::fail(char const* where, char const* what) {
 	m_failed = true;
@@ -475,11 +516,43 @@ void ReplayLayer::update(float dt) {
 	}
 }
 
+bool ReplayLayer::stepExact(double dtMs, double nowMsValue) {
+	if (m_failed) return false;
+	try {
+		CCSize const& size = this->getContentSize();
+		ltl::view::Size const viewport{size.width, size.height};
+		m_last = m_view->frame({dtMs, nowMsValue, viewport});
+		// the scene works in slices: more frames with no time passing until it has nothing left to do
+		for (int i = 0; i < 256 && m_last.backlog > 0; ++i) m_last = m_view->frame({0.0, nowMsValue, viewport});
+		if (m_last.engineFailed && !m_reportedEngineFailure) {
+			m_reportedEngineFailure = true;
+			log::error("[LTL] export: the recording could not be read any further: {}", m_last.error);
+		}
+		return m_last.backlog == 0;
+	} catch (std::exception const& e) {
+		this->fail("ReplayLayer::stepExact", e.what());
+	} catch (...) {
+		this->fail("ReplayLayer::stepExact", "unknown exception");
+	}
+	return false;
+}
+
+void ReplayLayer::drawUnclipped() {
+	if (m_failed) return;
+	m_unclipped = true;
+	this->visit();
+	m_unclipped = false;
+}
+
 void ReplayLayer::visit() {
 	if (m_failed || !this->isVisible()) return;
 	try {
-		ScissorScope scope(*this, m_scissorScaleX, m_scissorScaleY);
 		auto const t0 = Clock::now();
+		if (m_unclipped) {
+			CCLayer::visit();
+			return;
+		}
+		ScissorScope scope(*this, m_scissorScaleX, m_scissorScaleY);
 		CCLayer::visit();
 		if (m_profileVisit) {
 			glFinish();  // the GPU's share of this layer's frame

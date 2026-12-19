@@ -1,0 +1,333 @@
+#include "gd/object_book.hpp"
+
+#include <Geode/Geode.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <unordered_set>
+
+#include "gd/seh.hpp"
+
+using namespace geode::prelude;
+
+namespace ltl::gd {
+
+namespace {
+
+constexpr std::uint32_t kMaxKey = 8192;  // object ids above this are drawn as a block (GD's ids stay far below it)
+constexpr int kMaxDepth = 8;
+constexpr std::size_t kMaxParts = 64;
+constexpr std::size_t kMaxTexts = 2048;
+
+// The colours the probe pushes through the game's own colour functions. A sprite that comes out one of them follows that channel.
+constexpr ccColor3B kBaseMarker{250, 3, 7}, kDetailMarker{5, 251, 9}, kGlowMarker{11, 13, 252};
+
+bool same(ccColor3B const& a, ccColor3B const& b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
+
+struct Raw {
+	CCSprite* sprite = nullptr;
+	CCAffineTransform toObject;  // the sprite's own coordinates (origin: bottom left of its rectangle) -> around the object's centre
+	ccColor3B color{255, 255, 255};
+	GLubyte alpha = 255;
+	bool glow = false, detail = false, root = false;
+	ltl::view::Role role = ltl::view::Role::Base;
+};
+
+// The sprites under `node` in the order the engine draws them: children behind the node, the node, the children in front.
+void collect(CCNode* node, CCAffineTransform const& toObject, std::vector<Raw>& out, std::unordered_set<CCNode*>& seen, int depth, bool detail) {
+	if (!node || depth > kMaxDepth || out.size() >= kMaxParts || !seen.insert(node).second || !node->isVisible()) return;
+	std::vector<CCNode*> kids;
+	if (CCArray* children = node->getChildren()) {
+		for (unsigned i = 0; i < children->count(); ++i)
+			if (auto* kid = static_cast<CCNode*>(children->objectAtIndex(i))) kids.push_back(kid);
+	}
+	std::stable_sort(kids.begin(), kids.end(), [](CCNode* a, CCNode* b) { return a->getZOrder() < b->getZOrder(); });
+	auto visitKid = [&](CCNode* kid) {
+		collect(kid, CCAffineTransformConcat(kid->nodeToParentTransform(), toObject), out, seen, depth + 1, detail);
+	};
+	std::size_t i = 0;
+	for (; i < kids.size() && kids[i]->getZOrder() < 0; ++i) visitKid(kids[i]);
+	if (auto* sprite = typeinfo_cast<CCSprite*>(node)) {
+		if (sprite->getTexture() && sprite->getDisplayedOpacity() > 0) {
+			Raw r;
+			r.sprite = sprite;
+			r.toObject = toObject;
+			r.color = sprite->getDisplayedColor();
+			r.alpha = sprite->getDisplayedOpacity();
+			r.detail = detail;
+			out.push_back(r);
+		}
+	}
+	for (; i < kids.size(); ++i) visitKid(kids[i]);
+}
+
+struct BuildJob {
+	std::uint32_t key = 0;
+	std::string const* text = nullptr;
+	bool defaultFont = true;
+	std::vector<Raw> parts;
+	ltl::view::ObjectTraits traits;
+	float width = 30.f, height = 30.f;
+	bool probed = false, ok = false;
+};
+
+// Runs inside the fault guard: asks the game for the object and reads its sprites.
+void buildObject(void* context) {
+	auto& job = *static_cast<BuildJob*>(context);
+	GameObject* obj = GameObject::createWithKey(static_cast<int>(job.key));
+	if (!obj) return;
+	if (job.text) {
+		if (auto* words = typeinfo_cast<TextGameObject*>(obj)) words->updateTextObject(*job.text, job.defaultFont);
+	}
+
+	std::unordered_set<CCNode*> seen;
+	CCPoint const anchor = obj->getAnchorPointInPoints();
+	collect(obj, CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -anchor.x, -anchor.y), job.parts, seen, 0, false);
+	for (Raw& r : job.parts)
+		if (r.sprite == obj) r.root = true;
+
+	// pieces the game keeps next to the object instead of under it (the detail sprite, the glow)
+	CCPoint const here = obj->getPosition();
+	CCAffineTransform const toCentre = CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -here.x, -here.y);
+	auto sibling = [&](CCSprite* s, bool glow, bool detail) {
+		if (!s || seen.count(s)) return;
+		std::size_t const before = job.parts.size();
+		std::unordered_set<CCNode*> local;
+		collect(s, CCAffineTransformConcat(s->nodeToParentTransform(), toCentre), job.parts, local, 0, detail);
+		for (std::size_t i = before; i < job.parts.size(); ++i) job.parts[i].glow = glow;
+		seen.insert(local.begin(), local.end());
+	};
+	CCSprite* colorSprite = obj->m_colorSprite;
+	CCSprite* glowSprite = obj->m_hasNoGlow ? nullptr : obj->m_glowSprite;
+	// (a sprite the object holds both ways - as child and as member - was already collected: keep what it is)
+	if (colorSprite && seen.count(colorSprite)) {
+		for (Raw& r : job.parts) {
+			for (CCNode* n = r.sprite; n; n = n->getParent()) {
+				if (n == colorSprite) {
+					r.detail = true;
+					break;
+				}
+				if (n == obj) break;
+			}
+		}
+	}
+	sibling(colorSprite, false, true);
+	sibling(glowSprite, true, false);
+	if (glowSprite && seen.count(glowSprite)) {
+		for (Raw& r : job.parts)
+			for (CCNode* n = r.sprite; n; n = n->getParent()) {
+				if (n == glowSprite) {
+					r.glow = true;
+					break;
+				}
+				if (n == obj) break;
+			}
+	}
+
+	// what the game says about the type
+	if (obj->m_baseColor) job.traits.defaultBase = static_cast<std::uint32_t>(std::max(0, obj->m_baseColor->m_defaultColorID));
+	if (obj->m_detailColor) job.traits.defaultDetail = static_cast<std::uint32_t>(std::max(0, obj->m_detailColor->m_defaultColorID));
+	job.traits.defaultZLayer = static_cast<std::int32_t>(obj->m_defaultZLayer);
+	job.traits.defaultZOrder = obj->m_defaultZOrder;
+	job.traits.glowIsLbg = obj->m_glowColorIsLBG;
+	job.traits.glowKeepsColor = obj->m_cantColorGlow || obj->m_customGlowColor;
+	CCSize const size = obj->getContentSize();
+	if (size.width > 0.f && size.height > 0.f) {
+		job.width = size.width;
+		job.height = size.height;
+	}
+	bool const colorBlack = obj->m_isColorSpriteBlack;
+
+	// which sprite follows which colour: ask the game's own colour code
+	obj->updateMainColor(kBaseMarker);
+	obj->updateSecondaryColor(kDetailMarker);
+	if (glowSprite) obj->setGlowColor(kGlowMarker);
+	for (Raw& r : job.parts) {
+		ccColor3B const now = r.sprite->getDisplayedColor();
+		if (r.glow || same(now, kGlowMarker)) r.role = ltl::view::Role::Glow;
+		else if (same(now, kDetailMarker)) r.role = ltl::view::Role::Detail;
+		else if (same(now, kBaseMarker)) r.role = ltl::view::Role::Base;
+		else if (r.root) r.role = ltl::view::Role::Base;
+		else if (r.detail) r.role = colorBlack ? ltl::view::Role::Fixed : ltl::view::Role::Detail;
+		else r.role = ltl::view::Role::Fixed;
+		if (r.role == ltl::view::Role::Glow) r.glow = true;
+	}
+	job.probed = true;
+	job.ok = !job.parts.empty();
+}
+
+} // namespace
+
+ltl::view::ColorEnvironment gameColorEnvironment() {
+	ltl::view::ColorEnvironment env;
+	if (auto* gm = GameManager::sharedState()) {
+		ccColor3B const p1 = gm->colorForIdx(gm->getPlayerColor());
+		ccColor3B const p2 = gm->colorForIdx(gm->getPlayerColor2());
+		env.player1 = {p1.r, p1.g, p1.b};
+		env.player2 = {p2.r, p2.g, p2.b};
+	}
+	env.hsv = [](ltl::view::Rgb c, ltl::view::Hsv const& s) {
+		ccColor3B const out = GameToolbox::transformColor(ccColor3B{c.r, c.g, c.b}, ccHSVValue{s.h, s.s, s.v, s.addS, s.addV});
+		return ltl::view::Rgb{out.r, out.g, out.b};
+	};
+	return env;
+}
+
+ltl::view::ViewConfig gameViewConfig(ltl::settings::Settings const& settings) {
+	ltl::view::ViewConfig cfg = ltl::settings::viewConfig(settings);
+	cfg.colorEnv = gameColorEnvironment();
+	return cfg;
+}
+
+ObjectBook::ObjectBook() : m_byKey(kMaxKey) {}
+ObjectBook::~ObjectBook() = default;
+
+std::uint16_t ObjectBook::adopt(CCTexture2D* texture) {
+	if (!texture) return m_white;
+	auto const it = m_textureIndex.find(texture);
+	if (it != m_textureIndex.end()) return it->second;
+	if (m_textures.size() >= 60000) return m_white;
+	auto const index = static_cast<std::uint16_t>(m_textures.size());
+	m_textures.emplace_back(texture);
+	m_textureIndex.emplace(texture, index);
+	return index;
+}
+
+std::uint8_t ObjectBook::sheetRank(CCTexture2D* texture) const {
+	for (auto const& [tex, rank] : m_sheets)
+		if (tex == texture) return rank;
+	return 4;
+}
+
+bool ObjectBook::init() {
+	m_textures.clear();
+	m_textureIndex.clear();
+	// index 0 is never a real texture: it keeps "no texture" apart from the first one
+	m_textures.emplace_back();
+
+	// the plain white rectangle texture
+	GLubyte pixels[2 * 2 * 4];
+	std::fill(std::begin(pixels), std::end(pixels), GLubyte{255});
+	auto* white = new (std::nothrow) CCTexture2D();
+	if (!white) return false;
+	if (!white->initWithData(pixels, kCCTexture2DPixelFormat_RGBA8888, 2, 2, CCSize(2.f, 2.f))) {
+		white->release();
+		return false;
+	}
+	white->autorelease();
+	m_white = adopt(white);
+
+	// the order the game draws its sprite sheets in, inside one layer
+	if (auto* cache = CCTextureCache::sharedTextureCache()) {
+		std::uint8_t rank = 0;
+		for (char const* name : {"GJ_GameSheet.png", "GJ_GameSheet02.png", "GJ_GameSheet03.png", "GJ_GameSheet04.png"}) {
+			if (CCTexture2D* t = cache->addImage(name, false)) m_sheets.emplace_back(t, rank);
+			++rank;
+		}
+	}
+
+	// a plain block is the stand-in for everything the game cannot build
+	for (std::uint32_t key : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 39u, 40u, 103u}) {
+		ltl::view::ObjectProto p;
+		if (build(key, nullptr, 0, p)) {
+			m_fallback = std::move(p);
+			m_ready = true;
+			break;
+		}
+	}
+	return m_ready;
+}
+
+ObjectBook::Entry& ObjectBook::entry(std::uint32_t key) const {
+	Entry& e = m_byKey[key];
+	if (!e.tried) {
+		e.tried = true;
+		// (const_cast: the book is logically a cache)
+		auto& self = const_cast<ObjectBook&>(*this);
+		if (!self.build(key, nullptr, 0, e.proto)) e.proto = m_fallback;
+	}
+	return e;
+}
+
+ltl::view::ObjectProto const* ObjectBook::proto(std::uint32_t key, std::string const* text, int font) {
+	if (!m_ready) return nullptr;
+	if (key == ltl::view::kTextObjectKey && text && !text->empty()) {
+		std::string const id = std::to_string(font) + ':' + *text;
+		auto const it = m_texts.find(id);
+		if (it != m_texts.end()) return it->second.get();
+		if (m_texts.size() >= kMaxTexts) m_texts.clear();  // no text is dear to make again, and a recording can hold any number of them
+		auto made = std::make_unique<ltl::view::ObjectProto>();
+		if (!build(key, text, font, *made)) *made = entry(key).proto;
+		return m_texts.emplace(id, std::move(made)).first->second.get();
+	}
+	if (key >= kMaxKey) return &m_fallback;
+	return &entry(key).proto;
+}
+
+ltl::view::Size ObjectBook::naturalSize(std::uint32_t key) const {
+	if (!m_ready) return {30.0, 30.0};
+	ltl::view::ObjectProto const& p = key >= kMaxKey ? m_fallback : entry(key).proto;
+	return p.size;
+}
+
+ltl::view::ObjectTraits ObjectBook::traits(std::uint32_t key) const {
+	if (!m_ready) return {};
+	return (key >= kMaxKey ? m_fallback : entry(key).proto).traits;
+}
+
+bool ObjectBook::build(std::uint32_t key, std::string const* text, int font, ltl::view::ObjectProto& out) {
+	if (m_failures > 20) return false;  // the game kept failing: stop asking
+	BuildJob job;
+	job.key = key;
+	job.text = text;
+	job.defaultFont = font == 0;
+	bool ran = false;
+	try {
+		ran = callFaultGuarded([](void* c) { buildObject(c); }, &job);
+	} catch (std::exception const& e) {
+		log::warn("[LTL] could not build object {}: {}", key, e.what());
+	} catch (...) {
+		log::warn("[LTL] could not build object {}", key);
+	}
+	if (!ran || !job.ok) {
+		++m_failures;
+		return false;
+	}
+
+	out = ltl::view::ObjectProto{};
+	out.traits = job.traits;
+	float maxX = 0.f, maxY = 0.f;
+	for (Raw const& r : job.parts) {
+		CCTexture2D* texture = r.sprite->getTexture();
+		if (!texture) continue;
+		ccV3F_C4B_T2F_Quad const q = r.sprite->getQuad();
+		ltl::view::ProtoPart part;
+		ccV3F_C4B_T2F const* corner[4] = {&q.tl, &q.bl, &q.tr, &q.br};
+		for (int i = 0; i < 4; ++i) {
+			CCPoint const p = CCPointApplyAffineTransform(CCPoint(corner[i]->vertices.x, corner[i]->vertices.y), r.toObject);
+			part.pos[static_cast<std::size_t>(i)] = {p.x, p.y};
+			part.uv[static_cast<std::size_t>(i)] = {corner[i]->texCoords.u, corner[i]->texCoords.v};
+			if (r.role != ltl::view::Role::Glow) {
+				maxX = std::max(maxX, std::fabs(p.x));
+				maxY = std::max(maxY, std::fabs(p.y));
+			}
+		}
+		part.texture = adopt(texture);
+		part.sheet = r.role == ltl::view::Role::Glow ? 0 : sheetRank(texture);
+		part.premultiplied = texture->hasPremultipliedAlpha();
+		part.role = r.role;
+		part.own = {r.color.r, r.color.g, r.color.b};
+		part.ownAlpha = r.alpha;
+		if (r.role == ltl::view::Role::Base || r.role == ltl::view::Role::Detail || r.role == ltl::view::Role::Glow) {
+			// followers of a channel take their colour from it; what they were created with only keeps their own opacity
+			part.own = {255, 255, 255};
+		}
+		out.parts.push_back(part);
+	}
+	if (out.parts.empty()) return false;
+	out.size = {maxX > 0.f ? maxX * 2.0 : job.width, maxY > 0.f ? maxY * 2.0 : job.height};
+	return true;
+}
+
+} // namespace ltl::gd

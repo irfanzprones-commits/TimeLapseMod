@@ -3,6 +3,7 @@
 #include <Geode/Geode.hpp>
 
 #include <atomic>
+#include <cmath>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -77,6 +78,31 @@ void installSettingsWatch() noexcept {
 
 std::uint32_t settingsGeneration() noexcept {
 	return g_changes.load(std::memory_order_relaxed);
+}
+
+void writeSetting(std::string_view key, double value) noexcept {
+	try {
+		auto const* def = ltl::settings::findDefinition(key);
+		if (!def) return;
+		switch (def->kind) {
+			case ltl::settings::Kind::Bool:
+				if (auto s = settingAs<BoolSettingV3>(key)) s->setValue(value != 0.0);
+				break;
+			case ltl::settings::Kind::Int:
+				if (auto s = settingAs<IntSettingV3>(key)) s->setValue(static_cast<std::int64_t>(std::llround(value)));
+				break;
+			case ltl::settings::Kind::Float:
+				if (auto s = settingAs<FloatSettingV3>(key)) s->setValue(value);
+				break;
+			case ltl::settings::Kind::Choice:
+				if (auto s = settingAs<StringSettingV3>(key))
+					s->setValue(std::string(ltl::settings::choiceName(def->choices, static_cast<int>(std::llround(value)))));
+				break;
+		}
+	} catch (std::exception const& e) {
+		log::warn("[LTL] could not write setting \"{}\": {}", key, e.what());
+	} catch (...) {
+	}
 }
 
 ltl::settings::Settings settings() noexcept {
