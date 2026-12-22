@@ -93,6 +93,25 @@ TEST(each_button_released_on_gives_its_command) {
 	}
 }
 
+TEST(the_afk_and_settings_buttons_are_there_only_when_asked_for_and_give_their_commands) {
+	UiRig t;
+	CHECK(!t.ui.layout().visible(Widget::SkipAfk));
+	CHECK(!t.ui.layout().visible(Widget::Settings));
+	t.ui.setSkipAfkButton(true);
+	t.ui.setSettingsButton(true);
+	struct Case { Widget w; Cmd c; };
+	for (const Case& k : {Case{Widget::SkipAfk, Cmd::ToggleSkipAfk}, Case{Widget::Settings, Cmd::OpenSettings}}) {
+		REQUIRE(t.ui.layout().visible(k.w));
+		CHECK(t.down(t.c(k.w)));
+		CHECK(t.take().empty());  // nothing happens on the press
+		CHECK(t.ui.pressed() == k.w);
+		CHECK(t.up(t.c(k.w)));
+		const Commands got = t.take();
+		REQUIRE_EQ(got.size(), 1u);
+		CHECK(got[0].cmd == k.c);
+	}
+}
+
 TEST(the_live_button_gives_go_live_where_fit_and_reload_were_and_only_while_the_recording_is_live) {
 	UiRig t;
 	CHECK(t.ui.layout().visible(Widget::Fit));

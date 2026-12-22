@@ -282,7 +282,7 @@ void ExportPopup::refresh() {
 	}
 	if (m_ffmpeg) {
 		bool const have = !findFfmpegNow().empty();
-		std::string const text = have ? "FFmpeg found" : (m_s.ffmpegAutoDownload ? "FFmpeg not found: it will be downloaded when you export" : "FFmpeg not found: set its path in the mod's settings");
+		std::string const text = have ? "FFmpeg found" : (m_s.ffmpegAutoDownload ? "FFmpeg is not installed: it will be downloaded when you export" : "FFmpeg is not installed: set its path in the mod's settings");
 		m_ffmpeg->setString(text.c_str());
 		fit(m_ffmpeg, kPopupW - 30.f, 0.32f, 0.2f);
 	}
@@ -333,11 +333,11 @@ void ExportPopup::onExport() {
 		return;
 	}
 	if (!m_s.ffmpegAutoDownload) {
-		FLAlertLayer::create("FFmpeg not found", "Set the path of ffmpeg.exe in the mod's settings (\"FFmpeg program\"), or switch on \"Offer to download FFmpeg\".", "OK")->show();
+		FLAlertLayer::create("FFmpeg is not installed", "The export needs <cy>FFmpeg</c>, and it was not found.\nSet the path of ffmpeg.exe in the mod's settings (\"FFmpeg program\"), or switch on \"Offer to download FFmpeg\".", "OK")->show();
 		return;
 	}
-	createQuickPopup("FFmpeg is needed",
-		"The export uses <cy>FFmpeg</c>, which is not installed.\nDownload it now (about 110 MB from <cg>gyan.dev</c>, checked against its SHA-256) and keep it in the mod's save folder?",
+	createQuickPopup("FFmpeg is not installed",
+		"The export needs <cy>FFmpeg</c>, and it is not installed.\nDownload it now (about 110 MB from <cg>gyan.dev</c>, checked against its SHA-256) and keep it in the mod's save folder?",
 		"Cancel", "Download", [this](FLAlertLayer*, bool download) {
 			if (download) this->begin(true);
 		});

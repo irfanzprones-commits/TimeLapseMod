@@ -137,6 +137,10 @@ void Viewer::applyConfig(const ViewerConfig& cfg) {
 	ui_.setWindowButton(cfg.ui.windowButton);
 	cfg_.ui.exportButton = cfg.ui.exportButton;
 	ui_.setExportButton(cfg.ui.exportButton);
+	cfg_.ui.skipAfkButton = cfg.ui.skipAfkButton;
+	ui_.setSkipAfkButton(cfg.ui.skipAfkButton);
+	cfg_.ui.settingsButton = cfg.ui.settingsButton;
+	ui_.setSettingsButton(cfg.ui.settingsButton);
 	if (session_) session_->setConfig(cfg.session);
 }
 
@@ -232,6 +236,9 @@ void Viewer::route(const Command& c) {
 		case Cmd::ExportVideo:
 			if (cfg_.ui.exportButton) host_.exportVideo();
 			break;
+		case Cmd::OpenSettings:
+			if (cfg_.ui.settingsButton) host_.openSettings();
+			break;
 		default: playback(c); break;
 	}
 }
@@ -245,6 +252,11 @@ void Viewer::playback(const Command& c) {
 		case Cmd::SlowDown: s.slowDown(); break;
 		case Cmd::ResetSpeed: s.resetSpeed(); break;
 		case Cmd::ToggleFit: s.toggleFit(); break;
+		case Cmd::ToggleSkipAfk:
+			s.toggleSkipIdle();
+			host_.skipAfkChanged(s.skipIdle());
+			host_.notice(s.skipIdle() ? "Skip AFK: on (stretches without edits play in a moment)" : "Skip AFK: off (everything plays at its real length)");
+			break;
 		case Cmd::JumpBack: s.jump(-cfg_.session.jumpMs); break;
 		case Cmd::JumpForward: s.jump(cfg_.session.jumpMs); break;
 		case Cmd::GoToStart: s.goToStart(); break;

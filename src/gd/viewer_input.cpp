@@ -8,6 +8,7 @@
 #include <iterator>
 
 #include "core/ui/hotkeys.hpp"
+#include "gd/popup_probe.hpp"
 #include "gd/viewer_controller.hpp"
 
 using namespace geode::prelude;
@@ -39,6 +40,7 @@ bool onMouseButton(MouseInputData& d) {
 	}
 
 	if (!c) return false;
+	if (gamePopupOpen()) return false;  // a popup of the game is open: it owns the mouse (its buttons may sit under the viewer's panel)
 	bool taken = false;
 	if (left) {
 		taken = c->primaryButton(true);
@@ -52,17 +54,22 @@ bool onMouseButton(MouseInputData& d) {
 
 bool onScroll(double /*xoff*/, double yoff) {
 	ViewerController* const c = ViewerController::current();
-	return c && c->scroll(yoff);  // GLFW: yoff > 0 is the wheel turned away from the user
+	if (!c || gamePopupOpen()) return false;
+	return c->scroll(yoff);  // GLFW: yoff > 0 is the wheel turned away from the user
 }
 
 // ---- keyboard ---------------------------------------------------------------------------------------------------------
 // While the viewer is fullscreen nothing may reach the editor underneath (Delete, Ctrl+Z, ... would edit the level while it is
 // out of sight). Runs after Geode's keybind dispatch (Normal priority), so the viewer's own hotkeys have been handled by then.
 // Key releases are let through: a swallowed release would leave the game believing a key (Ctrl, Shift) is still down.
+// And while a popup of the game is open (the level settings, the custom song window, this mod's export or settings window) the popup owns
+// the keyboard: Escape closes IT, and the keys typed into its fields reach it. Swallowing them here is what made such popups impossible
+// to close with the keyboard while the viewer was fullscreen.
 bool onKey(KeyboardInputData& d) {
 	ViewerController* const c = ViewerController::current();
 	if (!c || !c->modal()) return false;
 	if (d.action == KeyboardInputData::Action::Release) return false;
+	if (gamePopupOpen()) return false;
 	if (d.key == cocos2d::KEY_Escape && d.action == KeyboardInputData::Action::Press) c->escape();
 	return true;
 }

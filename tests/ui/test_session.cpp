@@ -744,3 +744,29 @@ TEST(random_commands_and_frames_keep_the_replay_right_and_the_governor_honest) {
 		++th::checks();
 	}
 }
+
+// ---- Skip AFK ----
+
+TEST(skip_afk_turns_idle_compression_off_and_on_and_the_playhead_keeps_its_place_in_the_recording) {
+	ut::Playback p(withLongIdleAroundBookmark(ut::withBookmarks(ut::smallScript(7, 1, 150), 3), 1, 1'800'000));
+	REQUIRE(p.engine->warp().skippedMs() > 1'000'000);  // the stretch is in the recording and is skipped by default
+	ViewerSession& s = p.makeSession();
+	CHECK(s.skipIdle());
+	CHECK(s.transport().skipIdle);
+	const double compressed = p.engine->warp().totalWarped();
+	s.nextBookmark();
+	p.frame();
+	const std::uint64_t at = p.engine->position().recording;
+	s.toggleSkipIdle();
+	CHECK(!s.skipIdle());
+	CHECK(!s.transport().skipIdle);
+	CHECK_EQ(p.engine->warp().skippedMs(), 0u);                       // nothing is skipped now
+	CHECK(p.engine->warp().totalWarped() > compressed + 1'000'000);   // the stretch plays at its real length
+	const std::uint64_t after = p.engine->position().recording;
+	CHECK(after + 1000 >= at && after <= at + 1000);                 // the playhead stayed where it was in the recording
+	s.toggleSkipIdle();
+	CHECK(s.skipIdle());
+	CHECK(s.transport().skipIdle);
+	CHECK(near(p.engine->warp().totalWarped(), compressed, 1e-3));    // and back to the compressed time line
+	CHECK(p.engine->warp().skippedMs() > 1'000'000);
+}

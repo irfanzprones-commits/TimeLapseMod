@@ -47,20 +47,21 @@ BRO_VERSION = '2.2091'
 ROOT_CLASSES = ['LevelEditorLayer', 'EditorUI', 'EditorPauseLayer', 'GJBaseGameLayer', 'GameObject', 'GJGameLevel',
                 'LevelSettingsObject', 'UndoObject', 'GameObjectCopy', 'LocalLevelManager',
                 'ObjectToolbox',  # (Phase 5: the replay layer asks it which sprite frame an object type has)
-                'TextGameObject', 'GJSpriteColor', 'GameToolbox', 'GameManager', 'LevelEditorLayer', 'FLAlertLayer', 'ButtonSprite', 'CCMenuItemSpriteExtra']  # (object_book: the game's own picture of an object type)
+                'TextGameObject', 'AnimatedGameObject', 'CCAnimatedSprite', 'GJSpriteColor', 'GameToolbox', 'GameManager', 'LevelEditorLayer', 'FLAlertLayer', 'ButtonSprite', 'CCMenuItemSpriteExtra',
+                'CustomSongLayer', 'SongSelectNode', 'LevelSettingsLayer', 'GJGroundLayer']  # (object_book: the game's own picture of an object type)
 
 # Glue translation units that are compiled (src/gd/replay_proto.cpp is the Phase 0 benchmark: it needs far more of
 # cocos2d than a stand-in covers; src/gd/seh.cpp is compiled separately for Windows).
 GLUE_UNITS = ['src/gd/hooks_editor.cpp', 'src/gd/editor_lifecycle.cpp', 'src/gd/recorder_host.cpp',
               'src/gd/gd_model.cpp', 'src/gd/replay_layer.cpp', 'src/gd/selftest_p5.cpp',
               'src/gd/chrome_node.cpp', 'src/gd/viewer_controller.cpp', 'src/gd/viewer_input.cpp', 'src/gd/viewer_window.cpp',
-              'src/gd/settings_host.cpp', 'src/gd/object_book.cpp', 'src/gd/open_job.cpp', 'src/gd/export_host.cpp', 'src/gd/export_runner.cpp', 'src/gd/export_popup.cpp', 'src/gd/area_select.cpp', 'src/main.cpp']
+              'src/gd/settings_host.cpp', 'src/gd/object_book.cpp', 'src/gd/open_job.cpp', 'src/gd/export_host.cpp', 'src/gd/export_runner.cpp', 'src/gd/export_popup.cpp', 'src/gd/area_select.cpp', 'src/gd/popup_probe.cpp', 'src/gd/ground_probe.cpp', 'src/gd/song_layer_guard.cpp', 'src/main.cpp']
 
 # Glue whose `m_xxx` names are its OWN members, not game fields: they are not looked up in the Broma classes.
 OWN_MEMBER_FILES = {'src/gd/replay_layer.cpp', 'src/gd/replay_layer.hpp', 'src/gd/object_book.hpp', 'src/gd/open_job.cpp', 'src/gd/open_job.hpp', 'src/gd/export_host.cpp', 'src/gd/export_host.hpp', 'src/gd/export_runner.cpp', 'src/gd/export_runner.hpp',  'src/gd/selftest_p5.cpp', 'src/gd/selftest_p5.hpp',
                     'src/gd/chrome_node.cpp', 'src/gd/chrome_node.hpp', 'src/gd/viewer_controller.cpp',
                     'src/gd/viewer_controller.hpp', 'src/gd/viewer_input.cpp', 'src/gd/viewer_input.hpp',
-                    'src/gd/viewer_window.cpp', 'src/gd/viewer_window.hpp'}
+                    'src/gd/viewer_window.cpp', 'src/gd/viewer_window.hpp', 'src/gd/popup_probe.cpp', 'src/gd/popup_probe.hpp'}
 
 BUILTIN = {'int', 'unsigned', 'signed', 'short', 'long', 'char', 'float', 'double', 'bool', 'void', 'const',
            'volatile', 'size_t', 'wchar_t', 'auto', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t', 'int8_t',

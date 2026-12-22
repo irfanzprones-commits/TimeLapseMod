@@ -80,6 +80,18 @@ void ViewerSession::toggleFit() {
 	else c.fitToDuration(cfg_.fitTargetMs);
 }
 
+// Skip AFK. The recording is never changed: only the map between what happened and what is played (replay/warp.hpp). The engine keeps the
+// playhead where it is in the recording, so the picture does not move; the time line is drawn again from the new map.
+void ViewerSession::toggleSkipIdle() {
+	replay::ReplayEngine& e = view_.engine();
+	replay::WarpConfig w = e.config().warp;
+	w.idleCompression = !w.idleCompression;
+	e.setWarpConfig(w);
+	havePending_ = false;  // a jump on its way was a fraction of the other time line
+}
+
+bool ViewerSession::skipIdle() const { return view_.engine().config().warp.idleCompression; }
+
 // ---- seeking
 
 double ViewerSession::baseFraction() const {
@@ -360,6 +372,7 @@ TransportInfo ViewerSession::transport() const {
 	t.atEnd = pos.atEnd;
 	t.live = follower_.state();
 	t.loop = loop_;
+	t.skipIdle = e.config().warp.idleCompression;
 	if (follower_.active() && t.totalMs > t.positionMs) t.liveBehindMs = t.totalMs - t.positionMs;
 	return t;
 }

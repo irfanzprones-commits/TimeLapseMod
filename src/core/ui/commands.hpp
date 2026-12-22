@@ -39,6 +39,8 @@ enum class Cmd : std::uint8_t {
 	AddBookmark,
 	Reload,
 	ExportVideo,
+	OpenSettings,    // the mod's settings window
+	ToggleSkipAfk,   // play the stretches without edits (AFK) in a moment / at their real length
 };
 
 struct Command {

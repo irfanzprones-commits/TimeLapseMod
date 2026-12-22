@@ -21,7 +21,7 @@ scans the file ("Opening the recording" with a progress bar), then the picture a
 recorded the panel says why, in place of a picture. **There is no button in the editor for opening it, only the hotkey** (see the
 list of what was left out in the report).
 
-**The panel** (PiP). It starts at the top right of the screen, 224 x 150 points (a 16:9 screen is about 569 x 320 points,
+**The panel** (PiP). It starts at the top right of the screen, 264 x 170 points (a 16:9 screen is about 569 x 320 points,
 whatever the resolution), at least 176 x 112 and at most 90% of the screen in each direction.
 
 ```
@@ -63,6 +63,11 @@ whatever the resolution), at least 176 x 112 and at most 90% of the screen in ea
   time); `PAUSED` (playtest or manual pause); `NOT REC`; `REC OFF` in orange when the recorder stopped itself or the writer thread
   failed, with the reason as a tooltip. A tooltip also tells when the writer queue refused edits and the recorder had to catch up.
   In a narrow panel it is only the dot.
+* **Settings and Skip AFK (v0.0.3).** The cog at the right end of the control bar opens the mod's settings window (the one Geode shows
+  for the mod). The "afk" button next to Fit turns idle skipping on or off while you watch: it is the "Skip idle time" setting
+  (`idle-skip`), so the choice is kept, the time line is drawn again from the new map of time and the playhead stays where it is in the
+  recording. A panel too narrow for every button drops these two first (below about 204 points). While a popup of the game is open (the
+  level settings, the custom song window, the export or settings window) the viewer takes no key, click or wheel turn: the popup owns them.
 * **Bookmark.** The button or Alt+B puts "Bookmark N" (N counts per editor session) into the recording being made, at this moment,
   and a toast says so. It works whether or not the viewer is open. Bookmarks cannot be renamed or removed in this version.
 * **Hotkeys** (Geode keybind settings; the table is `src/core/ui/hotkeys.cpp`, checked against `mod.json` by `tools/check_keybinds.py`):

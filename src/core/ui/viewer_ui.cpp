@@ -19,14 +19,17 @@ ViewerUi::ViewerUi(UiConfig cfg) : cfg_(cfg), panel_(cfg.panel) {}
 void ViewerUi::setWindowButton(bool on) { cfg_.windowButton = on; }
 
 void ViewerUi::setExportButton(bool on) { cfg_.exportButton = on; }
+void ViewerUi::setSkipAfkButton(bool on) { cfg_.skipAfkButton = on; }
+void ViewerUi::setSettingsButton(bool on) { cfg_.settingsButton = on; }
 
 void ViewerUi::setLive(bool on) { live_ = on; }
 
 const Layout& ViewerUi::layout() const {
 	const Rect f = panel_.frame();
-	const LayoutOptions opt{panel_.mode(), panel_.collapsed(), cfg_.windowButton, live_, cfg_.exportButton};
+	const LayoutOptions opt{panel_.mode(), panel_.collapsed(), cfg_.windowButton, live_, cfg_.exportButton, cfg_.skipAfkButton, cfg_.settingsButton};
 	if (!layoutValid_ || !(f == layoutFrame_) || opt.mode != layoutOpt_.mode || opt.collapsed != layoutOpt_.collapsed ||
-		opt.windowButton != layoutOpt_.windowButton || opt.live != layoutOpt_.live || opt.exportButton != layoutOpt_.exportButton) {
+		opt.windowButton != layoutOpt_.windowButton || opt.live != layoutOpt_.live || opt.exportButton != layoutOpt_.exportButton ||
+		opt.skipAfkButton != layoutOpt_.skipAfkButton || opt.settingsButton != layoutOpt_.settingsButton) {
 		layout_ = computeLayout(f, cfg_.panel, opt);
 		layoutFrame_ = f;
 		layoutOpt_ = opt;
@@ -39,7 +42,7 @@ bool ViewerUi::isButton(Widget w) {
 	switch (w) {
 		case Widget::Collapse: case Widget::Fullscreen: case Widget::Window: case Widget::Close:
 		case Widget::Play: case Widget::Slower: case Widget::Speed: case Widget::Faster: case Widget::Fit: case Widget::Live:
-		case Widget::Camera: case Widget::Bookmark: case Widget::Reload: case Widget::Export:
+		case Widget::Camera: case Widget::Bookmark: case Widget::Reload: case Widget::Export: case Widget::SkipAfk: case Widget::Settings:
 			return true;
 		default: return false;
 	}
@@ -61,6 +64,8 @@ Cmd ViewerUi::commandOf(Widget w) {
 		case Widget::Bookmark: return Cmd::AddBookmark;
 		case Widget::Reload: return Cmd::Reload;
 		case Widget::Export: return Cmd::ExportVideo;
+		case Widget::SkipAfk: return Cmd::ToggleSkipAfk;
+		case Widget::Settings: return Cmd::OpenSettings;
 		default: return Cmd::TogglePlay;  // not reached: callers check isButton
 	}
 }

@@ -48,6 +48,8 @@ public:
 	void slowDown();
 	void resetSpeed();
 	void toggleFit();
+	void toggleSkipIdle();         // Skip AFK: the stretches without edits are played in a moment / at their real length
+	bool skipIdle() const;
 	void jump(double deltaWarpedMs);
 	void goToStart();
 	void goToEnd();

@@ -53,7 +53,7 @@ FORBIDDEN_INCLUDES = ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'Geode/modify/'
 # 7. The object book (src/gd/object_book.*) asks the game for ONE throw-away object per object type (GameObject::createWithKey), reads its
 #    sprites and lets it go. It may name only the classes of that job, and it never puts anything into a layer, a level or the editor.
 TEMPLATE_GLUE = ['src/gd/object_book.hpp', 'src/gd/object_book.cpp']
-TEMPLATE_CLASSES = {'GameObject', 'TextGameObject', 'GJSpriteColor', 'GameToolbox', 'GameManager'}
+TEMPLATE_CLASSES = {'GameObject', 'TextGameObject', 'AnimatedGameObject', 'CCAnimatedSprite', 'GJSpriteColor', 'GameToolbox', 'GameManager'}
 TEMPLATE_FORBIDDEN_CALLS = [r'\baddChild\s*\(', r'\baddObject\s*\(', r'\bcreateObjectsFromString\s*\(', r'\bremoveObject\s*\(', r'\bgetRunningScene\s*\(']
 # 8. The video export glue (src/gd/export_host.*, export_runner.*, open_job.*): like the viewer glue it names no game class, installs no hook,
 #    includes neither the editor model nor the hook headers, and does not use the recorder side except what the viewer uses.
@@ -67,6 +67,24 @@ EXPORT_UI_CLASSES = {'FLAlertLayer', 'ButtonSprite', 'CCMenuItemSpriteExtra'}
 PICK_GLUE = ['src/gd/area_select.hpp', 'src/gd/area_select.cpp']
 PICK_CLASSES = {'GameManager', 'LevelEditorLayer'}
 PICK_MEMBERS = {'m_levelEditorLayer', 'm_objectLayer'}
+# 11. The popup probe (src/gd/popup_probe.*) answers one question for the viewer glue - "is a popup of the game open?" - by looking at the
+#     scene's direct children. It names only FLAlertLayer and changes nothing: no node is added, removed, shown, hidden or moved.
+POPUP_GLUE = ['src/gd/popup_probe.hpp', 'src/gd/popup_probe.cpp']
+POPUP_CLASSES = {'FLAlertLayer'}
+POPUP_FORBIDDEN_CALLS = [r'\baddChild\s*\(', r'\bremoveChild\s*\(', r'\bremoveFromParent\w*\s*\(', r'\bsetVisible\s*\(', r'\bsetZOrder\s*\(',
+                         r'\breorderChild\s*\(', r'\brunAction\s*\(', r'\bsetPosition\w*\s*\(', r'\bretain\s*\(', r'\brelease\s*\(']
+# 13. The ground probe (src/gd/ground_probe.*) reads where the open editor draws its ground (a few node transforms) and hands back plain
+#     numbers. It names the editor layer and the ground layer, reads four members and changes nothing.
+GROUND_GLUE = ['src/gd/ground_probe.hpp', 'src/gd/ground_probe.cpp']
+GROUND_CLASSES = {'GameManager', 'LevelEditorLayer', 'GJGroundLayer'}
+GROUND_MEMBERS = {'m_levelEditorLayer', 'm_objectLayer', 'm_groundLayer', 'm_ground1Sprite'}
+GROUND_FORBIDDEN_CALLS = POPUP_FORBIDDEN_CALLS + [r'\bpositionGround\s*\(', r'\bupdateGroundPos\s*\(', r'\bscaleGround\s*\(', r'\bsetScale\w*\s*\(',
+                                                   r'\baddObject\s*\(', r'\bremoveObject\s*\(', r'\bcreateObjectsFromString\s*\(']
+# 12. The custom song guard (src/gd/song_layer_guard.cpp) is the one hook that is not a recorder hook: it makes closing the game's custom song
+#     window safe. It names only the classes of that window and reads no recorder, model or editor state.
+GUARD_GLUE = ['src/gd/song_layer_guard.cpp']
+GUARD_CLASSES = {'CustomSongLayer', 'SongSelectNode', 'LevelSettingsLayer', 'CustomSongLayerDelegate', 'GJBaseGameLayer'}
+GUARD_FORBIDDEN_CALLS = [r'\baddObject\s*\(', r'\bremoveObject\s*\(', r'\bcreateObjectsFromString\s*\(']
 BRO_DEFAULT = '/home/claude/geode-sdk/bindings/bindings/2.2091/GeometryDash.bro'
 
 
@@ -184,7 +202,7 @@ def main():
                     if bad in m.group(1):
                         problems.append(f'{rel}:{no}: includes {m.group(1)!r} ({bad} is the recorder / hook side of the glue)')
 
-    def scan(files, allowed, forbid_includes, calls=(), members=None):
+    def scan(files, allowed, forbid_includes, calls=(), members=None, allow_modify=False):
         nonlocal checked
         watch_here = {c for c in classes if '::' not in c} - set(allowed)
         for rel in files:
@@ -207,7 +225,7 @@ def main():
                         problems.append(f'{rel}:{no}: uses {word!r}, which belongs to the recorder side of the glue')
                     if members is not None and word.startswith('m_') and word not in members[0] and word not in members[1]:
                         problems.append(f'{rel}:{no}: reads or writes the member {word!r} of something that is not this file\'s own')
-                if '$modify' in line or re.search(r'\bGEODE_MODIFY\b', line):
+                if not allow_modify and ('$modify' in line or re.search(r'\bGEODE_MODIFY\b', line)):
                     problems.append(f'{rel}:{no}: a hook ($modify)')
                 for pattern in calls:
                     if re.search(pattern, line):
@@ -222,6 +240,14 @@ def main():
     scan(TEMPLATE_GLUE, TEMPLATE_CLASSES, ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'Geode/modify/', 'core/rec/'], TEMPLATE_FORBIDDEN_CALLS)
     scan(EXPORT_GLUE, set(), VIEWER_FORBIDDEN_INCLUDES)
     scan(EXPORT_UI_GLUE, EXPORT_UI_CLASSES, ['gd/gd_model.hpp', 'Geode/modify/', 'core/rec/'], [r'\bgetRunningScene\s*\('])
+    scan(POPUP_GLUE, POPUP_CLASSES, ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'Geode/modify/', 'core/rec/'], POPUP_FORBIDDEN_CALLS)
+    scan(GROUND_GLUE, GROUND_CLASSES, ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'Geode/modify/', 'core/rec/'], GROUND_FORBIDDEN_CALLS, (set(), GROUND_MEMBERS))
+    scan(GUARD_GLUE, GUARD_CLASSES, ['gd/recorder_host.hpp', 'gd/gd_model.hpp', 'core/rec/'], GUARD_FORBIDDEN_CALLS, allow_modify=True)
+    for rel in GUARD_GLUE:  # exactly one $modify class, and it is CustomSongLayer's
+        text = code_only(open(os.path.join(ROOT, *rel.split('/')), encoding='utf-8').read())
+        hooks = re.findall(r'class\s+\$modify\(\s*\w+\s*,\s*(\w+)\s*\)', text)
+        if hooks != ['CustomSongLayer']:
+            problems.append(f'{rel}: must hook exactly CustomSongLayer, hooks {hooks}')
     own = set()
     for rel in PICK_GLUE:
         if rel.endswith('.hpp'):
@@ -251,6 +277,7 @@ def main():
           'the object book names only ' + ', '.join(sorted(TEMPLATE_CLASSES)) + ' and adds nothing to any layer; the export glue names no game class; '
           'the export windows name only ' + ', '.join(sorted(EXPORT_UI_CLASSES)) + '; the area picker reads only ' + ', '.join(sorted(PICK_MEMBERS)) + '; '
           'the viewer glue names no game class, installs no hook, uses only the four viewer functions of the recorder host and never looks at the scene\'s other children; '
+          'the ground probe reads only ' + ', '.join(sorted(GROUND_MEMBERS)) + ' and changes nothing; the popup probe names only ' + ', '.join(sorted(POPUP_CLASSES)) + ' and changes nothing; the custom song guard hooks only CustomSongLayer; '
           'src/core/view includes no game or cocos2d header')
     return 0
 

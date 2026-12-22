@@ -95,6 +95,8 @@ private:
 		void addBookmark() override { m_.hostAddBookmark(); }
 		void reload() override { m_.hostReload(); }
 		void exportVideo() override { m_.hostExportVideo(); }
+		void openSettings() override { m_.hostOpenSettings(); }
+		void skipAfkChanged(bool on) override { m_.hostSkipAfkChanged(on); }
 		void requestWindow(bool on) override { m_.hostRequestWindow(on); }
 		void stateChanged() override { m_.hostStateChanged(); }
 		void placeSettled() override { m_.hostPlaceSettled(); }
@@ -114,6 +116,8 @@ private:
 	void hostAddBookmark();
 	void hostReload();
 	void hostExportVideo();
+	void hostOpenSettings();
+	void hostSkipAfkChanged(bool on);
 	void pickArea(std::function<void(std::optional<ltl::view::Rect>)> done);  // hides the viewer while the editor is shown for a drag
 	void hostRequestWindow(bool on);
 	void hostStateChanged();

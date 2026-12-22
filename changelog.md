@@ -1,4 +1,24 @@
 
+v0.0.3-alpha
+
+This version was checked against the real Geode 6.1.0 headers and the GD 2.2091 bindings (every glue file compiles against them, the hook and isolation checks pass) and with the automated tests. It has not been run inside Geometry Dash: the three fixes below come from reading the game's own code and the reports, so treat each as unproven until you have tried it. Every object type the viewer builds now writes one line to the Geode log ("[LTL] object ..."); if something still looks wrong, that log is what tells what the game gave the viewer.
+
+Fixes
+
+• Closing the custom song window (Escape or Back) could crash the game inside SongSelectNode::customSongLayerClosed. Nothing in this mod uses that window, but the game calls the node that opened it through a pointer that can outlive it. The mod now checks that node is still on screen before the game calls it (the pointer is only compared, never used) and, if the game's closing code still faults, closes the window itself. A window whose opener is alive closes exactly as before.
+• Popups of the game (level settings, the custom song window, the export and settings windows) now own the keyboard and the mouse while they are open. Before, a fullscreen viewer swallowed every key, so Escape left fullscreen instead of closing the popup, and a click on a popup's button under the viewer's panel went to the panel.
+• Objects came out white, without their pieces. The viewer now wakes an object the way the game does for an object on screen (saws, monsters and orbs are created asleep and hidden), also takes the picture of animated objects (their animated sprite and child sprite), recolours pieces by asking the game which ones follow which colour, takes an object's default colour channel with the game's own rule, and keeps the colour a piece was created in when the object has no channel for it (it used to force white).
+• The ground was drawn as up to 16 rows of square tiles; it is now ONE row of the game's ground picture, as tall as the picture is, hanging from the floor line. The floor line is the game's own picture (floorLine_NN_001.png), blended like the line colour channel says.
+
+New
+
+• A Settings button (a cog) on the control bar opens the mod's settings window.
+• A Skip AFK button ("afk") on the control bar turns idle skipping on or off while you watch. It is the "Skip idle time" setting, so the choice is kept; the time line is redrawn and the playhead stays where it is in the recording.
+• Export: FFmpeg is checked as soon as you press Export. If it is missing you get "FFmpeg is not installed" (a notice, and the same words in the export window and its dialogs).
+• The default viewer panel is wider (264 x 170) so every button and the time still fit; a narrow panel drops the two new buttons first.
+• Version 0.0.3-alpha (mod.json, CMake).
+
+
 v0.0.2-alpha
 
 None of this has been run inside Geometry Dash yet. Like v0.0.1-alpha, all changes were verified with automated tests and header/binding checks rather than live gameplay.

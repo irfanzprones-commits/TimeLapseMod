@@ -12,6 +12,7 @@ constexpr double kPad = 4.0;       // between the frame and the first button
 constexpr double kGap = 2.0;
 constexpr double kSpeedW = 34.0;   // "0.25x" in the small font
 constexpr double kLiveW = 34.0;    // the dot and "LIVE" in the small font
+constexpr double kSkipAfkW = 22.0; // "afk" in the small font
 constexpr double kRecFullW = 46.0;
 constexpr double kRecDotW = 12.0;
 constexpr double kTrackPad = 4.0;  // horizontal inset of the time line's bar inside its rectangle
@@ -99,10 +100,12 @@ Layout computeLayout(const Rect& f, const PanelConfig& cfg, const LayoutOptions&
 	Slot slots[] = {
 		{Widget::Play, bh2, false, true},     {Widget::Slower, bh2, false, true}, {Widget::Speed, kSpeedW, false, true},
 		{Widget::Faster, bh2, false, true},   {Widget::Fit, bh2, false, !opt.live}, {Widget::Live, kLiveW, false, opt.live},
+		{Widget::SkipAfk, kSkipAfkW, false, opt.skipAfkButton},
+		{Widget::Settings, bh2, true, opt.settingsButton},
 		{Widget::Camera, bh2, true, true},    {Widget::Bookmark, bh2, true, true}, {Widget::Reload, bh2, true, !opt.live}, {Widget::Export, bh2, true, opt.exportButton},
 	};
-	// the least important first
-	const Widget dropOrder[] = {Widget::Reload, Widget::Export, Widget::Fit, Widget::Camera, Widget::Faster, Widget::Slower, Widget::Bookmark, Widget::Speed};
+	// the least important first (the two newest buttons go before the ones a narrow panel always had)
+	const Widget dropOrder[] = {Widget::SkipAfk, Widget::Settings, Widget::Reload, Widget::Export, Widget::Fit, Widget::Camera, Widget::Faster, Widget::Slower, Widget::Bookmark, Widget::Speed};
 	const double avail = f.width() - 2.0 * kPad;
 	auto total = [&] {
 		double sum = 0.0;
@@ -149,7 +152,7 @@ Hit hitTest(const Layout& L, Vec2 p) {
 		}
 	}
 	static const Widget order[] = {Widget::Close, Widget::Window, Widget::Fullscreen, Widget::Collapse, Widget::Rec, Widget::Play, Widget::Slower,
-		Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export, Widget::Scrubber, Widget::Content,
+		Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::SkipAfk, Widget::Settings, Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export, Widget::Scrubber, Widget::Content,
 		Widget::Title};
 	for (const Widget w : order) {
 		if (L.visible(w) && L.rect(w).contains(p)) {

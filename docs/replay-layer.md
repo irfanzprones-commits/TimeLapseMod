@@ -81,8 +81,9 @@ white) and why everything turned into blocks when zooming out.
   light-background or base coloured, off per object by property 96). The HSV transform is the game's own `GameToolbox::transformColor`.
 * **Draw order** (`core/view/quads.*`, tested): Z layer, then glow below blending below normal, then sprite sheet, then Z order, then
   the order the objects were made. Rotation (clockwise), scale, flips (the whole object is mirrored), and warp (properties 131 / 132).
-* **Behind the objects**: the level's background art tinted with the background colour, the ground (`groundSquare_NN_001.png` tiled
-  at height 90, tinted with ground colour 1) with its line, and the editor's grid (one line per block, coarser when blocks get tiny).
+* **Behind the objects**: the level's background art tinted with the background colour, the ground (ONE row of `groundSquare_NN_001.png`,
+  each tile as tall as its picture, side by side and hanging from the floor line at height 90, tinted with ground colour 1) with the
+  game's own floor-line picture (`floorLine_NN_001.png`, additive when colour channel 1002 blends), and the editor's grid (one line per block, coarser when blocks get tiny).
   The two settings *Show the background* and *Show the grid and ground* switch them off.
 
 **No level of detail by default.** The mod now sets the box and cell thresholds to 0, so an object keeps its real sprites at every zoom

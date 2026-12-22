@@ -29,6 +29,7 @@ enum class Widget : std::uint8_t {
 	Collapse, Fullscreen, Window, Close,
 	Play, Slower, Speed, Faster, Fit, Live,
 	Camera, Bookmark, Reload, Export,
+	SkipAfk, Settings,
 	Scrubber,
 	Content,
 	Count
@@ -41,6 +42,8 @@ struct LayoutOptions {
 	bool windowButton = true;   // the viewer can be moved into a window of its own (or back)
 	bool live = false;          // the recording is being written: the LIVE button takes the place of fit and reload
 	bool exportButton = false;  // the viewer can export a video
+	bool skipAfkButton = false; // the viewer can skip the stretches without edits (AFK)
+	bool settingsButton = false;  // the viewer can open the mod's settings
 };
 
 struct Layout {

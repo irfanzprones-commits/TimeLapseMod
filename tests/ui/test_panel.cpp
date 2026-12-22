@@ -606,6 +606,42 @@ TEST(a_narrow_panel_drops_the_least_important_buttons_first) {
 	++th::checks();
 }
 
+TEST(the_afk_and_settings_buttons_fit_the_default_panel_and_are_the_first_to_go_in_a_narrow_one) {
+	const PanelConfig cfg;
+	const LayoutOptions all{Mode::Pip, false, true, false, true, true, true};  // every button the viewer offers
+	const Layout def = computeLayout(Rect{0, 0, cfg.defaultSize.w, cfg.defaultSize.h}, cfg, all);
+	const Widget row[] = {Widget::Play, Widget::Slower, Widget::Speed, Widget::Faster, Widget::Fit, Widget::SkipAfk, Widget::Settings,
+	                      Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export};
+	for (const Widget w : row) CHECK(def.visible(w));
+	for (std::size_t i = 0; i < std::size(row); ++i) {
+		CHECK(inside(def.rect(row[i]), def.frame));
+		for (std::size_t j = i + 1; j < std::size(row); ++j) CHECK(disjoint(def.rect(row[i]), def.rect(row[j])));
+	}
+	// the cog is the rightmost button; "afk" follows the fit button
+	CHECK(def.rect(Widget::Settings).x0 > def.rect(Widget::Camera).x0);
+	CHECK(def.rect(Widget::SkipAfk).x0 > def.rect(Widget::Fit).x0);
+	// the smallest panel keeps what it always kept: the new buttons are the ones that give way
+	const Layout small = computeLayout(Rect{0, 0, cfg.minPanel.w, cfg.minPanel.h}, cfg, all);
+	CHECK(!small.visible(Widget::SkipAfk));
+	CHECK(!small.visible(Widget::Settings));
+	CHECK(small.visible(Widget::Reload));
+	CHECK(small.visible(Widget::Export));
+	// at every width: if any older button is gone, both new ones are gone
+	for (double w = 20; w <= 320; w += 1) {
+		const Layout L = computeLayout(Rect{0, 0, w, 150}, cfg, all);
+		for (const Widget old : {Widget::Reload, Widget::Export, Widget::Fit, Widget::Camera, Widget::Faster, Widget::Slower, Widget::Bookmark, Widget::Speed}) {
+			if (!L.visible(old)) {
+				CHECK(!L.visible(Widget::SkipAfk));
+				CHECK(!L.visible(Widget::Settings));
+			}
+		}
+	}
+	// without the options there is no such button
+	const Layout plain = computeLayout(Rect{0, 0, cfg.defaultSize.w, cfg.defaultSize.h}, cfg, LayoutOptions{Mode::Pip, false, true});
+	CHECK(!plain.visible(Widget::SkipAfk));
+	CHECK(!plain.visible(Widget::Settings));
+}
+
 // ---- Phase 7: the layout of a recording that is being written ----
 
 TEST(a_live_recording_has_the_live_button_where_fit_and_reload_were) {

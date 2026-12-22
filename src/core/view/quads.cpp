@@ -125,14 +125,20 @@ void appendGrid(const Rect& visible, double zoom, std::vector<RenderQuad>& out) 
 		out.push_back(solidQuad(static_cast<float>(visible.center().x), static_cast<float>(y), static_cast<float>(visible.width()), width, 0, black, 0.35f));
 }
 
-void appendGround(const Rect& visible, float tile, Rgb color, std::vector<RenderQuad>& out) {
-	if (!(tile > 1.0f) || visible.isEmpty() || visible.y0 >= kGroundY) return;
-	if (visible.width() / tile > 500.0) tile = static_cast<float>(visible.width() / 500.0);
-	for (double x = std::floor(visible.x0 / tile) * tile; x < visible.x1; x += tile) {
-		int rows = 0;
-		for (double top = kGroundY; top > visible.y0 && rows < 16; top -= tile, ++rows)
-			out.push_back(solidQuad(static_cast<float>(x) + tile * 0.5f, static_cast<float>(top) - tile * 0.5f, tile, tile, 0, color, 1.0f));
-	}
+void appendGround(const Rect& visible, double floorY, float tileW, float tileH, Rgb color, std::vector<RenderQuad>& out) {
+	if (!(tileW > 1.0f) || !(tileH > 1.0f) || visible.isEmpty() || visible.y0 >= floorY) return;
+	if (visible.width() / tileW > 500.0) tileW = static_cast<float>(visible.width() / 500.0);  // zoomed far out: fewer, wider tiles
+	const float top = static_cast<float>(floorY);
+	// one row: the top edge of every tile is the floor line, whatever the zoom and however far down the view reaches
+	for (double x = std::floor(visible.x0 / tileW) * tileW; x < visible.x1; x += tileW)
+		out.push_back(solidQuad(static_cast<float>(x) + tileW * 0.5f, top - tileH * 0.5f, tileW, tileH, 0, color, 1.0f));
+}
+
+RenderQuad bandQuad(float x0, float x1, float y, float height, Rgb color, float alpha, bool premultiplied, const std::array<Point2, 4>& uv) {
+	const std::uint8_t a = static_cast<std::uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+	const float hh = height * 0.5f;
+	return {vertex(x0, y + hh, color, a, premultiplied, uv[0]), vertex(x0, y - hh, color, a, premultiplied, uv[1]),
+	        vertex(x1, y + hh, color, a, premultiplied, uv[2]), vertex(x1, y - hh, color, a, premultiplied, uv[3])};
 }
 
 } // namespace ltl::view

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <type_traits>
 #include <unordered_set>
 
 #include "gd/seh.hpp"
@@ -28,15 +29,25 @@ bool same(ccColor3B const& a, ccColor3B const& b) { return a.r == b.r && a.g == 
 struct Raw {
 	CCSprite* sprite = nullptr;
 	CCAffineTransform toObject;  // the sprite's own coordinates (origin: bottom left of its rectangle) -> around the object's centre
-	ccColor3B color{255, 255, 255};
+	ccColor3B color{255, 255, 255};  // what the game created it with
 	GLubyte alpha = 255;
 	bool glow = false, detail = false, root = false;
 	ltl::view::Role role = ltl::view::Role::Base;
 };
 
+// Runs `f` inside the fault guard: false when it raised a hardware fault instead of returning. (A probe that goes wrong costs that probe,
+// not the whole type: the sprites already read stay valid.)
+template <class F>
+bool guarded(F&& f) {
+	return callFaultGuarded([](void* c) { (*static_cast<std::remove_reference_t<F>*>(c))(); }, &f);
+}
+
 // The sprites under `node` in the order the engine draws them: children behind the node, the node, the children in front.
-void collect(CCNode* node, CCAffineTransform const& toObject, std::vector<Raw>& out, std::unordered_set<CCNode*>& seen, int depth, bool detail) {
-	if (!node || depth > kMaxDepth || out.size() >= kMaxParts || !seen.insert(node).second || !node->isVisible()) return;
+// `force`: take the node even when the game keeps it hidden (the object itself: the game hides an object until it is "active", and a
+// hidden object has no sprites of its own to draw - which is not how the editor shows it).
+void collect(CCNode* node, CCAffineTransform const& toObject, std::vector<Raw>& out, std::unordered_set<CCNode*>& seen, int depth, bool detail, bool force = false) {
+	if (!node || depth > kMaxDepth || out.size() >= kMaxParts || !seen.insert(node).second) return;
+	if (!force && !node->isVisible()) return;
 	std::vector<CCNode*> kids;
 	if (CCArray* children = node->getChildren()) {
 		for (unsigned i = 0; i < children->count(); ++i)
@@ -70,7 +81,28 @@ struct BuildJob {
 	ltl::view::ObjectTraits traits;
 	float width = 30.f, height = 30.f;
 	bool probed = false, ok = false;
+	bool woke = false, animated = false;
+	int rootParts = 0, baseParts = 0, detailParts = 0, glowParts = 0, fixedParts = 0;
 };
+
+// The channel an object follows when its record says "default": the game's own rule (GJSpriteColor::getColorMode): a channel the object
+// was given, else the type's default. 0: the game does not recolour that part at all - it keeps the colour it was created with.
+int effectiveChannel(GJSpriteColor const* c) {
+	if (!c) return 0;
+	return (c->m_defaultColorID == c->m_colorID || c->m_colorID != 0) ? c->m_colorID : c->m_defaultColorID;
+}
+
+// Which parts change colour when `apply` runs: every part starts from the colour it was created with, and the ones that end up another
+// colour follow what `apply` sets. Leaves every part as it was created.
+template <class F>
+std::vector<bool> respondsTo(std::vector<Raw> const& parts, F&& apply) {
+	std::vector<bool> hit(parts.size(), false);
+	for (Raw const& r : parts) r.sprite->setColor(r.color);
+	guarded(apply);
+	for (std::size_t i = 0; i < parts.size(); ++i) hit[i] = !same(parts[i].sprite->getDisplayedColor(), parts[i].color);
+	for (Raw const& r : parts) r.sprite->setColor(r.color);
+	return hit;
+}
 
 // Runs inside the fault guard: asks the game for the object and reads its sprites.
 void buildObject(void* context) {
@@ -81,13 +113,18 @@ void buildObject(void* context) {
 		if (auto* words = typeinfo_cast<TextGameObject*>(obj)) words->updateTextObject(*job.text, job.defaultFont);
 	}
 
-	std::unordered_set<CCNode*> seen;
+	// Objects the game keeps asleep until they come into view (saws, monsters, orbs: the "enhanced" and animated ones) are created hidden,
+	// with the pieces they draw switched off. The editor draws every object that is on screen, so wake this one the way the game does.
+	job.woke = guarded([obj] { obj->activateObject(); });
+
 	CCPoint const anchor = obj->getAnchorPointInPoints();
-	collect(obj, CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -anchor.x, -anchor.y), job.parts, seen, 0, false);
+	std::unordered_set<CCNode*> seen;
+	collect(obj, CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -anchor.x, -anchor.y), job.parts, seen, 0, false, true);
 	for (Raw& r : job.parts)
 		if (r.sprite == obj) r.root = true;
+	job.rootParts = static_cast<int>(job.parts.size());
 
-	// pieces the game keeps next to the object instead of under it (the detail sprite, the glow)
+	// pieces the game keeps next to the object instead of under it (the detail sprite, the glow, the picture of an animated object)
 	CCPoint const here = obj->getPosition();
 	CCAffineTransform const toCentre = CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -here.x, -here.y);
 	auto sibling = [&](CCSprite* s, bool glow, bool detail) {
@@ -124,10 +161,16 @@ void buildObject(void* context) {
 				if (n == obj) break;
 			}
 	}
+	// an animated object (a monster, a bat, a spider ...) draws its picture with an animated sprite and a child sprite of its own
+	if (auto* moving = typeinfo_cast<AnimatedGameObject*>(obj)) {
+		job.animated = true;
+		sibling(moving->m_animatedSprite, false, false);
+		sibling(moving->m_childSprite, false, false);
+	}
 
 	// what the game says about the type
-	if (obj->m_baseColor) job.traits.defaultBase = static_cast<std::uint32_t>(std::max(0, obj->m_baseColor->m_defaultColorID));
-	if (obj->m_detailColor) job.traits.defaultDetail = static_cast<std::uint32_t>(std::max(0, obj->m_detailColor->m_defaultColorID));
+	job.traits.defaultBase = static_cast<std::uint32_t>(std::max(0, effectiveChannel(obj->m_baseColor)));
+	job.traits.defaultDetail = static_cast<std::uint32_t>(std::max(0, effectiveChannel(obj->m_detailColor)));
 	job.traits.defaultZLayer = static_cast<std::int32_t>(obj->m_defaultZLayer);
 	job.traits.defaultZOrder = obj->m_defaultZOrder;
 	job.traits.glowIsLbg = obj->m_glowColorIsLBG;
@@ -139,19 +182,35 @@ void buildObject(void* context) {
 	}
 	bool const colorBlack = obj->m_isColorSpriteBlack;
 
-	// which sprite follows which colour: ask the game's own colour code
-	obj->updateMainColor(kBaseMarker);
-	obj->updateSecondaryColor(kDetailMarker);
-	if (glowSprite) obj->setGlowColor(kGlowMarker);
-	for (Raw& r : job.parts) {
-		ccColor3B const now = r.sprite->getDisplayedColor();
-		if (r.glow || same(now, kGlowMarker)) r.role = ltl::view::Role::Glow;
-		else if (same(now, kDetailMarker)) r.role = ltl::view::Role::Detail;
-		else if (same(now, kBaseMarker)) r.role = ltl::view::Role::Base;
+	// which sprite follows which colour: ask the game's own colour code. The game recolours an object through updateMainColor(colour) and
+	// updateSecondaryColor(colour) (and the setters behind them); a sprite that ends up another colour than it was created in follows.
+	auto const base = respondsTo(job.parts, [obj] {
+		obj->setObjectColor(kBaseMarker);
+		obj->updateMainColor(kBaseMarker);
+	});
+	auto const detail = respondsTo(job.parts, [obj] {
+		obj->setChildColor(kDetailMarker);
+		obj->updateSecondaryColor(kDetailMarker);
+	});
+	std::vector<bool> glowHit(job.parts.size(), false);
+	if (glowSprite) glowHit = respondsTo(job.parts, [obj] { obj->setGlowColor(kGlowMarker); });
+	for (std::size_t i = 0; i < job.parts.size(); ++i) {
+		Raw& r = job.parts[i];
+		bool const followsBase = base[i], followsDetail = detail[i];
+		if (r.glow || glowHit[i]) r.role = ltl::view::Role::Glow;
+		else if (followsDetail && !followsBase) r.role = ltl::view::Role::Detail;
+		else if (followsBase && !followsDetail) r.role = ltl::view::Role::Base;
+		else if (followsBase && followsDetail) r.role = r.detail ? ltl::view::Role::Detail : ltl::view::Role::Base;  // both reach it: where it hangs decides
 		else if (r.root) r.role = ltl::view::Role::Base;
 		else if (r.detail) r.role = colorBlack ? ltl::view::Role::Fixed : ltl::view::Role::Detail;
 		else r.role = ltl::view::Role::Fixed;
 		if (r.role == ltl::view::Role::Glow) r.glow = true;
+		switch (r.role) {
+			case ltl::view::Role::Base: ++job.baseParts; break;
+			case ltl::view::Role::Detail: ++job.detailParts; break;
+			case ltl::view::Role::Glow: ++job.glowParts; break;
+			case ltl::view::Role::Fixed: ++job.fixedParts; break;
+		}
 	}
 	job.probed = true;
 	job.ok = !job.parts.empty();
@@ -317,15 +376,27 @@ bool ObjectBook::build(std::uint32_t key, std::string const* text, int font, ltl
 		part.sheet = r.role == ltl::view::Role::Glow ? 0 : sheetRank(texture);
 		part.premultiplied = texture->hasPremultipliedAlpha();
 		part.role = r.role;
+		// The colour the game created the part in. A part that follows a channel is recoloured by the game only when the object HAS a
+		// channel for it (the view then replaces this colour); an object whose channel is 0 is never recoloured, so a black saw or a
+		// light blue decoration keeps exactly the colour it was created in. (Forcing white here is what made them come out white.)
 		part.own = {r.color.r, r.color.g, r.color.b};
 		part.ownAlpha = r.alpha;
-		if (r.role == ltl::view::Role::Base || r.role == ltl::view::Role::Detail || r.role == ltl::view::Role::Glow) {
-			// followers of a channel take their colour from it; what they were created with only keeps their own opacity
-			part.own = {255, 255, 255};
-		}
 		out.parts.push_back(part);
 	}
 	if (out.parts.empty()) return false;
+	{
+		// one line per type, for the log: what was built and how it was read (what to send when something still looks wrong)
+		int const body = job.baseParts + job.detailParts + job.fixedParts;
+		std::string line = "[LTL] object " + std::to_string(key) + ": " + std::to_string(job.parts.size()) + " parts (base " + std::to_string(job.baseParts) +
+			", detail " + std::to_string(job.detailParts) + ", glow " + std::to_string(job.glowParts) + ", fixed " + std::to_string(job.fixedParts) +
+			"; own sprites " + std::to_string(job.rootParts) + "), default channels " + std::to_string(job.traits.defaultBase) + "/" +
+			std::to_string(job.traits.defaultDetail);
+		if (job.animated) line += ", animated";
+		if (!job.woke) line += ", could not wake it";
+		if (body == 0) line += ", NO BODY PART (only a glow)";
+		if (body == 0 || !job.woke) log::warn("{}", line);
+		else log::debug("{}", line);
+	}
 	out.size = {maxX > 0.f ? maxX * 2.0 : job.width, maxY > 0.f ? maxY * 2.0 : job.height};
 	return true;
 }

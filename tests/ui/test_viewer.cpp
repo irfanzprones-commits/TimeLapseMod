@@ -1659,3 +1659,40 @@ TEST(random_input_frames_loading_and_hotkeys_keep_the_viewer_consistent) {
 }
 
 } // namespace
+
+// ---- the settings and the Skip AFK buttons ----
+
+TEST(the_settings_and_afk_buttons_reach_the_host_only_when_the_config_offers_them) {
+	{
+		Rig r;  // the default configuration offers neither
+		r.openAttached();
+		CHECK(!r.v.ui().layout().visible(Widget::Settings));
+		CHECK(!r.v.ui().layout().visible(Widget::SkipAfk));
+	}
+	ViewerConfig cfg;
+	cfg.ui.settingsButton = true;
+	cfg.ui.skipAfkButton = true;
+	Rig r(ut::smallScript(1), cfg);
+	r.openAttached();
+	REQUIRE(r.v.ui().layout().visible(Widget::Settings));
+	REQUIRE(r.v.ui().layout().visible(Widget::SkipAfk));
+	CHECK(r.clickOn(Widget::Settings));
+	CHECK_EQ(r.host.settingsOpened, 1);
+	REQUIRE(r.v.session() != nullptr);
+	CHECK(r.v.session()->skipIdle());  // the default is on
+	CHECK(r.clickOn(Widget::SkipAfk));
+	REQUIRE_EQ(r.host.skipAfk.size(), 1u);
+	CHECK(!r.host.skipAfk[0]);         // one press: off, and the host is told so it can keep the choice
+	CHECK(!r.v.session()->skipIdle());
+	CHECK(r.clickOn(Widget::SkipAfk));
+	REQUIRE_EQ(r.host.skipAfk.size(), 2u);
+	CHECK(r.host.skipAfk[1]);
+	CHECK(r.v.session()->skipIdle());
+	CHECK(!r.host.notices.empty());    // the player is told what the press did
+	// the settings button works without a recording too (it is the mod's, not the recording's)
+	Bare b(cfg);
+	b.v.open();
+	b.v.pointerDown(b.v.ui().layout().rect(Widget::Settings).center(), 1.0);
+	b.v.pointerUp(b.v.ui().layout().rect(Widget::Settings).center(), 2.0);
+	CHECK_EQ(b.host.settingsOpened, 1);
+}

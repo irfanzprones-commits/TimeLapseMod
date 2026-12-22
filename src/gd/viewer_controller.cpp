@@ -1,5 +1,6 @@
 #include "gd/viewer_controller.hpp"
 
+#include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/Notification.hpp>
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include "core/ui/async_open.hpp"
 #include "core/ui/live_follow.hpp"
 #include "gd/area_select.hpp"
+#include "gd/export_host.hpp"
 #include "gd/export_popup.hpp"
 #include "gd/object_book.hpp"
 #include "gd/open_job.hpp"
@@ -154,6 +156,8 @@ bool ViewerController::setup() {
 	m_viewer = std::make_unique<ltl::ui::Viewer>(m_bridge, cfg);
 	m_viewer->setWindowButton(false);  // offered only while the "Separate window" setting is on (syncWindowButton)
 	m_viewer->setExportButton(true);
+	m_viewer->setSkipAfkButton(true);
+	m_viewer->setSettingsButton(true);
 	m_windowButton = false;
 	m_chrome = ChromeNode::create();
 	if (!m_chrome) return false;
@@ -394,6 +398,8 @@ void ViewerController::syncSettings() {
 	ltl::ui::ViewerConfig cfg = ltl::settings::viewerConfig(s);
 	cfg.ui.windowButton = m_windowButton;  // the window button is this controller's to decide (syncWindowButton)
 	cfg.ui.exportButton = true;
+	cfg.ui.skipAfkButton = true;
+	cfg.ui.settingsButton = true;
 	if (m_layer) m_layer->setOptions({s.showBackground, s.showGrid});
 	m_viewer->applyConfig(cfg);
 	syncWindowButton();
@@ -534,7 +540,31 @@ void ViewerController::hostReload() {
 	setTicking(true);
 }
 
+// The settings button: the mod's own settings window, the one Geode shows for the mod (it is a popup of the game: it sits above the viewer,
+// takes the keyboard and the mouse while it is open - see gamePopupOpen() - and closes with Escape).
+void ViewerController::hostOpenSettings() {
+	try {
+		if (!geode::openSettingsPopup(Mod::get(), false)) toast("This mod has no settings to show.", NotificationIcon::Warning, 2.5f);
+	} catch (...) {
+		toast("The settings window could not be opened.", NotificationIcon::Error, 3.f);
+	}
+}
+
+// The Skip AFK button is a shortcut for the setting of the same name ("Skip idle time"): the choice is kept like any setting, so the
+// settings window shows it and the next recording opens the same way. (The viewer has already applied it to what is open.)
+void ViewerController::hostSkipAfkChanged(bool on) {
+	writeSetting("idle-skip", on ? 1.0 : 0.0);
+}
+
 void ViewerController::hostExportVideo() {
+	// The export needs FFmpeg: say so before anything else, not only when the export button of the window is pressed. (The window still
+	// opens: it is where the path is explained and where the download is offered.)
+	if (findFfmpegNow().empty()) {
+		bool const offered = settings().ffmpegAutoDownload;
+		toast(offered ? "FFmpeg is not installed. The export will offer to download it."
+		              : "FFmpeg is not installed. Set its path in the mod's settings (\"FFmpeg program\") to export videos.",
+		      NotificationIcon::Warning, 5.f);
+	}
 	ExportPopup::setAreaPicker([](std::function<void(std::optional<ltl::view::Rect>)> done) {
 		if (ViewerController* self = ViewerController::current()) self->pickArea(std::move(done));
 		else if (done) done(std::nullopt);

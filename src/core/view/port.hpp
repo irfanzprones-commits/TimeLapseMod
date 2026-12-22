@@ -54,6 +54,7 @@ struct HighlightQuad {
 // What the level says about its surroundings: the colours of the background, the ground and the ground line, and which art they use.
 struct LevelStyle {
 	Rgb background, ground, line;
+	bool lineBlend = false;  // the line's colour channel blends (the game draws the line additively then)
 	LevelArt art;
 	bool operator==(const LevelStyle&) const = default;
 };

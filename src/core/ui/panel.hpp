@@ -31,7 +31,7 @@ struct PanelConfig {
 	Size minPanel{176.0, 112.0};
 	double maxScreenFraction = 0.9;  // a PiP panel is at most this much of the screen in each direction
 	double margin = 6.0;             // the default place's distance from the screen's edge
-	Size defaultSize{224.0, 150.0};
+	Size defaultSize{264.0, 170.0};  // wide enough for every button and the full "position / total" time
 };
 
 class PanelModel {

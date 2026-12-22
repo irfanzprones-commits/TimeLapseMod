@@ -190,6 +190,26 @@ void iconReload(DrawList& L, const Rect& b, Rgba c) {
 	L.push_back(mkPoly({{tip.x + e * 0.2, tip.y + e * 0.9}, {tip.x - e * 0.7, tip.y - e * 0.1}, {tip.x + e * 0.9, tip.y - e * 0.3}}, c));
 }
 
+// a cog: a ring with eight teeth and a hub
+void iconSettings(DrawList& L, const Rect& b, Rgba c) {
+	const Vec2 m = b.center();
+	const double r = (std::min)(b.width(), b.height()) * 0.32;
+	const double pi = 3.14159265358979323846;
+	constexpr int kSeg = 12, kTeeth = 8;
+	Vec2 prev{m.x + r, m.y};
+	for (int i = 1; i <= kSeg; ++i) {
+		const double a = 2.0 * pi * static_cast<double>(i) / kSeg;
+		const Vec2 next{m.x + r * std::cos(a), m.y + r * std::sin(a)};
+		L.push_back(mkLine(prev, next, 1.2, c));
+		prev = next;
+	}
+	for (int i = 0; i < kTeeth; ++i) {
+		const double a = 2.0 * pi * static_cast<double>(i) / kTeeth;
+		L.push_back(mkLine({m.x + r * 1.25 * std::cos(a), m.y + r * 1.25 * std::sin(a)}, {m.x + r * 1.8 * std::cos(a), m.y + r * 1.8 * std::sin(a)}, 1.6, c));
+	}
+	L.push_back(mkDot(m, r * 0.3, c));
+}
+
 double textSize(const Rect& r, double cap) { return (std::min)(cap, (std::max)(4.0, r.height() * 0.55)); }
 
 const char* cameraWord(view::CameraMode m) {
@@ -215,6 +235,7 @@ const char* cameraName(view::CameraMode m) {
 bool enabledFor(Widget w, const ChromeInput& in) {
 	switch (w) {
 		case Widget::Play: case Widget::Slower: case Widget::Speed: case Widget::Faster: case Widget::Fit: case Widget::Live: case Widget::Camera:
+		case Widget::SkipAfk:
 			return in.hasSession;
 		case Widget::Bookmark: return in.canBookmark;
 		default: return true;
@@ -257,7 +278,7 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 		return;
 	}
 	const bool enabled = enabledFor(w, in);
-	const bool active = (w == Widget::Fit && in.transport.fitting);
+	const bool active = (w == Widget::Fit && in.transport.fitting) || (w == Widget::SkipAfk && in.transport.skipIdle);
 	Rgba fill = kBtn;
 	if (!enabled) fill = kBtnOff;
 	else if (in.pressed == w) fill = kBtnDown;
@@ -280,6 +301,8 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 		case Widget::Bookmark: iconBookmark(L, b, ink); break;
 		case Widget::Reload: iconReload(L, b, ink); break;
 		case Widget::Export: iconExport(L, b, ink); break;
+		case Widget::SkipAfk: L.push_back(mkText("afk", r, TextAlign::Center, textSize(r, 6.5), ink)); break;
+		case Widget::Settings: iconSettings(L, b, ink); break;
 		case Widget::Collapse: iconCollapse(L, b, ink, in.collapsed); break;
 		case Widget::Fullscreen: iconFullscreen(L, b, ink, in.mode == Mode::Fullscreen); break;
 		case Widget::Window: iconWindow(L, b, ink); break;
@@ -292,7 +315,7 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 bool controlsGap(const Layout& L, Rect& out) {
 	double left = -1.0, right = -1.0, y0 = 0.0, y1 = 0.0;
 	bool any = false;
-	for (const Widget w : {Widget::Play, Widget::Slower, Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live}) {
+	for (const Widget w : {Widget::Play, Widget::Slower, Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::SkipAfk}) {
 		if (!L.visible(w)) continue;
 		const Rect r = L.rect(w);
 		left = (std::max)(left, r.x1);
@@ -300,7 +323,7 @@ bool controlsGap(const Layout& L, Rect& out) {
 		y1 = r.y1;
 		any = true;
 	}
-	for (const Widget w : {Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export}) {
+	for (const Widget w : {Widget::Settings, Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export}) {
 		if (!L.visible(w)) continue;
 		const Rect r = L.rect(w);
 		right = right < 0.0 ? r.x0 : (std::min)(right, r.x0);
@@ -328,6 +351,7 @@ bool staticDiffers(const ChromeInput& a, const ChromeInput& b) {
 	return !(a.layout.frame == b.layout.frame) || !(a.layout.track == b.layout.track) || a.mode != b.mode || a.collapsed != b.collapsed ||
 		a.layout.visible(Widget::Window) != b.layout.visible(Widget::Window) || a.layout.recCompact != b.layout.recCompact ||
 		a.layout.visible(Widget::Faster) != b.layout.visible(Widget::Faster) || a.layout.visible(Widget::Reload) != b.layout.visible(Widget::Reload) || a.layout.visible(Widget::Export) != b.layout.visible(Widget::Export) ||
+		a.layout.visible(Widget::SkipAfk) != b.layout.visible(Widget::SkipAfk) || a.layout.visible(Widget::Settings) != b.layout.visible(Widget::Settings) || a.transport.skipIdle != b.transport.skipIdle ||
 		a.layout.visible(Widget::Camera) != b.layout.visible(Widget::Camera) || a.layout.visible(Widget::Fit) != b.layout.visible(Widget::Fit) ||
 		a.layout.visible(Widget::Live) != b.layout.visible(Widget::Live) || a.transport.live != b.transport.live || a.transport.loop != b.transport.loop ||
 		a.title != b.title || a.hasSession != b.hasSession || a.canBookmark != b.canBookmark || a.transport.playing != b.transport.playing ||
@@ -385,6 +409,13 @@ std::string widgetTip(Widget w, const ChromeInput& in) {
 		case Widget::Bookmark: return in.canBookmark ? "Add a bookmark here" : "No recording is being made: nothing to bookmark";
 		case Widget::Reload: return "Open the recording again, with everything recorded so far";
 		case Widget::Export: return "Export this recording as a video file (FFmpeg)";
+		case Widget::SkipAfk: {
+			if (!in.transport.skipIdle) return "Skip AFK is off: click to play the stretches without edits in a moment";
+			std::string s = "Skip AFK is on: stretches without edits play in a moment";
+			if (in.transport.skippedMs > 0) s += " (" + formatClock(in.transport.skippedMs) + " skipped)";
+			return s + ". Click to play everything at its real length";
+		}
+		case Widget::Settings: return "Open the settings of Level Timelapse";
 		case Widget::Rec: return in.rec.tooltip;
 		default: return {};
 	}
@@ -464,8 +495,8 @@ void Chrome::buildStatic(const ChromeInput& in) {
 		// ---- the controls
 		const Rect controls = {lay.frame.x0, lay.frame.y0, lay.frame.x1, scrub.y0};
 		if (lay.visible(Widget::Scrubber)) L.push_back(mkRect(controls, kBar));
-		for (const Widget w : {Widget::Play, Widget::Slower, Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::Camera, Widget::Bookmark,
-				 Widget::Reload, Widget::Export})
+		for (const Widget w : {Widget::Play, Widget::Slower, Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::SkipAfk, Widget::Settings, Widget::Camera,
+				 Widget::Bookmark, Widget::Reload, Widget::Export})
 			drawButton(L, in, w);
 
 		// ---- the picture's cover while there is nothing to show yet

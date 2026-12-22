@@ -104,6 +104,7 @@ FrameReport ReplayView::frame(const FrameInput& in) {
 		style.background = table.background();
 		style.ground = table.resolve(1001);
 		style.line = table.resolve(1002);
+		style.lineBlend = table.channel(1002).blending;
 		style.art = levelArt(st.settings);
 		if (!styleSent_ || !(style == style_)) {
 			style_ = style;

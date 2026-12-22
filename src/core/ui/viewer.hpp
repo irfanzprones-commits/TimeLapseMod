@@ -30,6 +30,8 @@ public:
 	virtual void addBookmark() = 0;           // mark "now" in the recording being made
 	virtual void reload() = 0;                // open the recording again (everything recorded so far)
 	virtual void exportVideo() {}             // open the video export (only offered when the viewer config asks for the button)
+	virtual void skipAfkChanged(bool /*on*/) {}  // the Skip AFK button was pressed: now on / off (the host keeps the choice)
+	virtual void openSettings() {}            // open the mod's settings window (only offered when the viewer config asks for the button)
 	virtual void requestWindow(bool on) = 0;  // put the viewer into a window of its own / back; on success the host calls setMode()
 	virtual void stateChanged() = 0;          // visible / mode / collapsed / pictureWanted() changed: read them
 	virtual void placeSettled() = 0;          // a move or resize ended, or the panel was collapsed: save the place
@@ -65,6 +67,8 @@ public:
 	bool restorePlace(std::string_view text);
 	void setWindowButton(bool on) { ui_.setWindowButton(on); }
 	void setExportButton(bool on) { ui_.setExportButton(on); }
+	void setSkipAfkButton(bool on) { ui_.setSkipAfkButton(on); }
+	void setSettingsButton(bool on) { ui_.setSettingsButton(on); }
 	// New settings while the viewer is open: what can change at runtime does (the transport's numbers, the live follow, the loop, the
 	// window button). A different open mode than before is what showing the viewer opens next (the same one leaves it where the user put it).
 	void applyConfig(const ViewerConfig& cfg);

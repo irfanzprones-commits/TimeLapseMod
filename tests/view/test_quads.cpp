@@ -85,10 +85,51 @@ TEST(the_grid_gets_coarser_when_blocks_get_tiny_and_the_ground_stays_below_its_h
 	appendGrid(Rect{0, 0, 300, 300}, 0.05, far1);
 	CHECK(near1.size() == 22);
 	CHECK(far1.size() < near1.size());
-	appendGround(Rect{0, -100, 256, 200}, 128, {1, 2, 3}, ground);
+	appendGround(Rect{0, -100, 256, 200}, kGroundY, 128, 128, {1, 2, 3}, ground);
 	CHECK(!ground.empty());
 	for (const RenderQuad& q : ground) CHECK(q.tl.y <= static_cast<float>(kGroundY) + 0.01f);
 	ground.clear();
-	appendGround(Rect{0, 100, 256, 300}, 128, {1, 2, 3}, ground);
+	appendGround(Rect{0, 100, 256, 300}, kGroundY, 128, 128, {1, 2, 3}, ground);
 	CHECK(ground.empty());
+}
+
+TEST(the_ground_is_one_row_of_tiles_hanging_from_the_floor_line) {
+	// a view that reaches far below the floor must not pile tiles up: one row, tops on the floor line, the texture's own height
+	std::vector<RenderQuad> ground;
+	appendGround(Rect{0, -2000, 512, 400}, kGroundY, 128, 256, {9, 9, 9}, ground);
+	CHECK(ground.size() == 4 || ground.size() == 5);  // 512 wide / 128 per tile (a tile past the edge may be added)
+	for (const RenderQuad& q : ground) {
+		CHECK(near(q.tl.y, static_cast<float>(kGroundY)));          // the top edge is the floor line
+		CHECK(near(q.bl.y, static_cast<float>(kGroundY) - 256.0f)); // the bottom edge is one tile height lower, not 16 rows lower
+		CHECK(near(q.tr.x - q.tl.x, 128.0f));
+	}
+	// the row does not depend on how deep the view goes
+	std::vector<RenderQuad> shallow;
+	appendGround(Rect{0, 0, 512, 400}, kGroundY, 128, 256, {9, 9, 9}, shallow);
+	CHECK(shallow.size() == ground.size());
+	// zoomed far out the tile count stays bounded
+	std::vector<RenderQuad> wide;
+	appendGround(Rect{0, -100, 1'000'000, 200}, kGroundY, 128, 256, {9, 9, 9}, wide);
+	CHECK(wide.size() <= 600);
+}
+
+TEST(the_ground_hangs_from_the_floor_height_it_is_given) {
+	std::vector<RenderQuad> ground;
+	appendGround(Rect{0, -100, 256, 300}, 60.0, 128, 64, {1, 1, 1}, ground);  // an editor whose floor is at 60, not 90
+	REQUIRE(!ground.empty());
+	for (const RenderQuad& q : ground) {
+		CHECK(near(q.tl.y, 60.0f));
+		CHECK(near(q.bl.y, -4.0f));
+	}
+	ground.clear();
+	appendGround(Rect{0, 70, 256, 300}, 60.0, 128, 64, {1, 1, 1}, ground);   // the view starts above that floor: no ground
+	CHECK(ground.empty());
+}
+
+TEST(a_band_quad_spans_x0_to_x1_around_its_height_with_the_given_texture_corners) {
+	const std::array<Point2, 4> uv{{{0.25f, 0.1f}, {0.25f, 0.9f}, {0.75f, 0.1f}, {0.75f, 0.9f}}};
+	const RenderQuad q = bandQuad(10, 110, 90, 8, {1, 2, 3}, 1.0f, true, uv);
+	CHECK(near(q.tl.x, 10) && near(q.tr.x, 110));
+	CHECK(near(q.tl.y, 94) && near(q.bl.y, 86));
+	CHECK(near(q.tl.u, 0.25f) && near(q.br.v, 0.9f));
 }

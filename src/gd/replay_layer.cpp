@@ -10,6 +10,7 @@
 #include <cstdio>
 
 #include "core/view/quads.hpp"
+#include "gd/ground_probe.hpp"
 #include "gd/object_book.hpp"
 
 #include <Geode/Geode.hpp>
@@ -17,6 +18,7 @@
 #include "gd/steady_clock.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -81,6 +83,7 @@ namespace {
 struct Strip {
 	std::uint16_t texture = 0;
 	bool premultiplied = true;
+	bool additive = false;
 	std::vector<ltl::view::RenderQuad> quads;
 };
 
@@ -192,7 +195,7 @@ private:
 		m_runs.clear();
 		auto addStrip = [&](Strip const& s) {
 			if (s.quads.empty()) return;
-			m_runs.push_back(ltl::view::DrawRun{s.texture, false, s.premultiplied, m_all.size(), s.quads.size()});
+			m_runs.push_back(ltl::view::DrawRun{s.texture, s.additive, s.premultiplied, m_all.size(), s.quads.size()});
 			m_all.insert(m_all.end(), s.quads.begin(), s.quads.end());
 		};
 		for (Strip const& s : m_under) addStrip(s);
@@ -387,20 +390,69 @@ private:
 			std::snprintf(name, sizeof name, "groundSquare_%02d_001.png", m_groundId);
 			CCTexture2D* t = CCTextureCache::sharedTextureCache()->addImage(name, false);
 			m_groundTexture = t ? m_book.adopt(t) : m_book.whiteTexture();
-			m_groundTile = t ? t->getContentSize().width : 128.f;
+			CCSize const size = t ? t->getContentSize() : CCSize(128.f, 128.f);  // in points: the level's units
+			m_groundTileW = size.width;
+			m_groundTileH = size.height;
 			m_groundPremultiplied = t ? t->hasPremultipliedAlpha() : true;
 		}
-		float const tile = m_groundTile > 8.f ? m_groundTile : 128.f;
+		if (m_lineId != m_style.art.line) loadFloorLine(m_style.art.line);
+		// Where the real editor draws its ground, and how big its tiles are: asked until the editor has told (it is not always set up yet when
+		// the viewer is). Until then the game's own numbers: floor at level height 90, tiles as large as their picture.
+		if (!m_editorGround.valid) {
+			m_editorGround = ltl::gd::measureEditorGround();
+			if (m_editorGround.valid)
+				log::info("[LTL] the editor's ground: floor line at height {:.2f}, tiles {:.3f} x {:.3f} times their picture", m_editorGround.floorY,
+				          m_editorGround.scaleX, m_editorGround.scaleY);
+		}
+		double const floorY = m_editorGround.valid ? static_cast<double>(m_editorGround.floorY) : ltl::view::kGroundY;
+		float const scaleX = m_editorGround.valid ? m_editorGround.scaleX : 1.f, scaleY = m_editorGround.valid ? m_editorGround.scaleY : 1.f;
+		// the ground: ONE row of the texture hanging from the floor line, as in the game (not a pile of rows)
+		float const tileW = (m_groundTileW > 8.f ? m_groundTileW : 128.f) * scaleX;
+		float const tileH = (m_groundTileH > 8.f ? m_groundTileH : 128.f) * scaleY;
 		strips[kGround].texture = m_groundTexture;
 		strips[kGround].premultiplied = m_groundPremultiplied;
-		ltl::view::appendGround(seen, tile, m_style.ground, strips[kGround].quads);
-		if (seen.y0 < ltl::view::kGroundY && seen.y1 > ltl::view::kGroundY) {
-			float const thickness = static_cast<float>(2.0 / (m_camera.zoom > 0.0 ? m_camera.zoom : 1.0));
-			strips[kLine].quads.push_back(ltl::view::solidQuad(static_cast<float>(seen.center().x), static_cast<float>(ltl::view::kGroundY), static_cast<float>(seen.width()), thickness, 0.f, m_style.line, 1.f));
+		ltl::view::appendGround(seen, floorY, tileW, tileH, m_style.ground, strips[kGround].quads);
+		if (seen.y0 < floorY && seen.y1 > floorY) {
+			float const zoom = static_cast<float>(m_camera.zoom > 0.0 ? m_camera.zoom : 1.0);
+			float const x0 = static_cast<float>(seen.x0), x1 = static_cast<float>(seen.x1), y = static_cast<float>(floorY);
+			if (m_lineReady) {
+				// the game's own floor line: its picture, centred on the floor, as thick as the picture is (never thinner than a pixel and a half)
+				strips[kLine].texture = m_lineTexture;
+				strips[kLine].premultiplied = m_linePremultiplied;
+				strips[kLine].additive = m_style.lineBlend;
+				float const height = std::max(m_lineHeight, 1.5f / zoom);
+				strips[kLine].quads.push_back(ltl::view::bandQuad(x0, x1, y, height, m_style.line, 1.f, m_linePremultiplied, m_lineUv));
+			} else {
+				strips[kLine].texture = m_book.whiteTexture();
+				strips[kLine].premultiplied = true;
+				strips[kLine].additive = false;
+				strips[kLine].quads.push_back(ltl::view::solidQuad(static_cast<float>(seen.center().x), y, static_cast<float>(seen.width()), 2.f / zoom, 0.f, m_style.line, 1.f));
+			}
 		}
 		ltl::view::Rect above = seen;
-		above.y0 = std::max(above.y0, ltl::view::kGroundY);
+		above.y0 = std::max(above.y0, floorY);
 		if (above.y1 > above.y0) ltl::view::appendGrid(above, m_camera.zoom, strips[kGrid].quads);
+	}
+
+	// The picture of the floor line (frame floorLine_NN_001.png): its texture, its corners and its height in the level's units.
+	void loadFloorLine(int id) {
+		m_lineId = id;
+		m_lineReady = false;
+		char name[48];
+		std::snprintf(name, sizeof name, "floorLine_%02d_001.png", id);
+		auto* frames = CCSpriteFrameCache::sharedSpriteFrameCache();
+		CCSpriteFrame* frame = frames ? frames->spriteFrameByName(name) : nullptr;
+		CCSprite* sprite = frame ? CCSprite::createWithSpriteFrame(frame) : nullptr;
+		CCTexture2D* texture = sprite ? sprite->getTexture() : nullptr;
+		if (!texture) return;
+		ccV3F_C4B_T2F_Quad const q = sprite->getQuad();
+		ccV3F_C4B_T2F const* corner[4] = {&q.tl, &q.bl, &q.tr, &q.br};
+		for (int i = 0; i < 4; ++i) m_lineUv[static_cast<std::size_t>(i)] = {corner[i]->texCoords.u, corner[i]->texCoords.v};
+		m_lineHeight = sprite->getContentSize().height;
+		if (!(m_lineHeight > 0.5f)) m_lineHeight = 4.f;
+		m_lineTexture = m_book.adopt(texture);
+		m_linePremultiplied = texture->hasPremultipliedAlpha();
+		m_lineReady = true;
 	}
 
 	CCNode& m_host;  // the layer: the background art is its child
@@ -420,10 +472,15 @@ private:
 	bool m_styleKnown = false;
 	ReplayLayer::Options m_options;
 	CCSprite* m_art = nullptr;  // a child of the layer
-	int m_artId = 0, m_groundId = 0;
+	int m_artId = 0, m_groundId = 0, m_lineId = 0;
 	std::uint16_t m_groundTexture = 0;
-	float m_groundTile = 128.f;
+	float m_groundTileW = 128.f, m_groundTileH = 128.f;  // one tile of the ground texture, in the level's units
 	bool m_groundPremultiplied = true;
+	std::uint16_t m_lineTexture = 0;
+	std::array<ltl::view::Point2, 4> m_lineUv{};
+	float m_lineHeight = 4.f;
+	bool m_linePremultiplied = true, m_lineReady = false;
+	ltl::gd::EditorGround m_editorGround;  // the real editor's ground, once measured (valid)
 };
 
 // ------------------------------------------------------------------------------------------------ the layer

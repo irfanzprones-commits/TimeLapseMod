@@ -88,7 +88,7 @@ void PanelModel::rememberAnchors() {
 	marginRight_ = screen_.w - pip_.x1;
 	marginTop_ = screen_.h - pip_.y1;
 	anchorRight_ = pip_.center().x > screen_.w * 0.5;
-	anchorTop_ = pip_.y1 > screen_.h * 0.5;
+	anchorTop_ = (screen_.h - pip_.y1) <= pip_.y0;  // the nearer edge (the top edge above the middle is no test for a panel that is half the screen tall)
 }
 
 void PanelModel::setPipRect(const Rect& r) {

@@ -203,11 +203,37 @@ def read_glue(src_dir):
 class GlueMethods(list):
     members = []
 
+# Hooks that are not recorder hooks (no row in the table, no scope): they are only checked against the bindings.
+SAFETY_HOOK_FILES = {'song_layer_guard.cpp'}
+
+def check_safety_hook(classes, g, rep):
+    problems = []
+    f = classes.get(g.base).find(g.name, g.params) if g.base in classes else []
+    if len(f) != 1:
+        problems.append(f'{fmt(g.base, g.name, g.params)} is not exactly one function of the bindings')
+    else:
+        if canon_type(f[0].ret) != canon_type(g.ret):
+            problems.append(f'returns {g.ret!r} but the bindings say {f[0].ret!r} (Geode would silently not hook it)')
+        if not f[0].hookable_on_windows:
+            problems.append(f'the bindings have no concrete Windows address (win={f[0].win!r})')
+    if g.scopes:
+        problems.append(f'is a safety hook but opens a recorder scope: {g.scopes}')
+    if g.original_calls != 1:
+        problems.append(f'calls {g.base}::{g.name} {g.original_calls} times (must be exactly once)')
+    if problems:
+        for p in problems:
+            rep.bad(f'{g.tag()}({", ".join(g.params)}): {p}')
+    else:
+        rep.good(f'{g.tag()}({", ".join(g.params)}) -> {g.ret}   safety hook (not a recorder row)')
+
 def check_glue(classes, rows, methods, rep):
     print('-- glue: src/gd/*.cpp ($modify classes)')
     for path, derived, text in getattr(methods, 'members', []):
         rep.bad(f'{os.path.basename(path)}: $modify class {derived} declares a data member ({text!r}): not allowed, use `struct Fields`')
     for g in methods:
+        if os.path.basename(g.path) in SAFETY_HOOK_FILES:
+            check_safety_hook(classes, g, rep)
+            continue
         key = (g.base, g.name, tuple(canon_type(p) for p in g.params))
         row = next((r for r in rows if (r.cls, r.name, tuple(canon_type(p) for p in r.params)) == key), None)
         if row is None:

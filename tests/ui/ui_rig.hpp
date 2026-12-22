@@ -17,6 +17,8 @@ using namespace ltl;
 // (the real host calls back into the viewer from inside some of these).
 struct FakeHost : ui::IViewerHost {
 	int bookmarks = 0, reloads = 0, windowOn = 0, windowOff = 0, states = 0, places = 0;
+	int exports = 0, settingsOpened = 0;
+	std::vector<bool> skipAfk;  // every Skip AFK press, as the state it left
 	std::vector<std::string> log;
 	std::vector<std::string> notices;
 	std::function<void()> onState;       // runs inside stateChanged()
@@ -33,6 +35,9 @@ struct FakeHost : ui::IViewerHost {
 		log.push_back("state");
 		if (onState) onState();
 	}
+	void exportVideo() override { ++exports; }
+	void openSettings() override { ++settingsOpened; }
+	void skipAfkChanged(bool on) override { skipAfk.push_back(on); }
 	void placeSettled() override { ++places; log.push_back("place"); }
 	void notice(const std::string& text) override { notices.push_back(text); log.push_back("notice"); }
 	int calls() const { return bookmarks + reloads + windowOn + windowOff + states + places + static_cast<int>(notices.size()); }

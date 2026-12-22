@@ -32,6 +32,7 @@ struct TransportInfo {
 	LiveState live = LiveState::Off;
 	std::uint64_t liveBehindMs = 0;  // while live: how far the playhead is behind the end of the recording (recording time)
 	bool loop = false;               // a finished recording starts again from the beginning when it has played to its end
+	bool skipIdle = false;           // "Skip AFK" is on: a long stretch without edits is played in a moment (idle compression)
 };
 
 } // namespace ltl::ui
