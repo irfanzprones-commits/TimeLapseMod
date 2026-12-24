@@ -51,15 +51,28 @@ struct Walk {
 	// game hides an object and its pieces until the object is on screen in a layer; the editor shows them, so the viewer must too.
 	std::unordered_set<CCNode*> const& own;
 	int hidden = 0;  // other sprites left out because the game keeps them hidden (for the log)
+	// Take pieces the game keeps hidden. A big saw is mirrored quarters, the others children of the object and of its detail sprite.
+	bool takeHidden = false;
+	int unhidden = 0;
+	std::string* notes = nullptr;  // one entry per sprite seen (for the log)
 };
 
 // The sprites under `node` in the order the engine draws them: children behind the node, the node, the children in front.
 void collect(Walk& walk, CCNode* node, CCAffineTransform const& toObject, int depth, bool detail) {
 	std::vector<Raw>& out = walk.out;
 	if (!node || depth > kMaxDepth || out.size() >= kMaxParts || !walk.seen.insert(node).second) return;
+	if (auto* s = typeinfo_cast<CCSprite*>(node); s && walk.notes) {
+		ccColor3B const c = s->getDisplayedColor();
+		*walk.notes += " [d" + std::to_string(depth) + " z" + std::to_string(s->getZOrder()) + (s->isVisible() ? " shown" : " hidden") +
+			" a" + std::to_string(s->getDisplayedOpacity()) + " rgb " + std::to_string(c.r) + "," + std::to_string(c.g) + "," + std::to_string(c.b) + "]";
+	}
 	if (!node->isVisible() && !walk.own.count(node)) {
-		if (auto* skipped = typeinfo_cast<CCSprite*>(node); skipped && skipped->getTexture()) ++walk.hidden;
-		return;
+		bool const sprite = typeinfo_cast<CCSprite*>(node) != nullptr;
+		if (!walk.takeHidden) {
+			if (sprite) ++walk.hidden;
+			return;
+		}
+		if (sprite) ++walk.unhidden;
 	}
 	std::vector<CCNode*> kids;
 	if (CCArray* children = node->getChildren()) {
@@ -95,6 +108,8 @@ struct BuildJob {
 	float width = 30.f, height = 30.f;
 	bool probed = false, ok = false;
 	bool woke = false, animated = false, objectBlack = false, colorBlack = false;
+	int unhiddenParts = 0;
+	std::string notes;
 	int rootParts = 0, baseParts = 0, detailParts = 0, glowParts = 0, fixedParts = 0, hiddenParts = 0, forcedParts = 0;
 };
 
@@ -164,6 +179,9 @@ void buildObject(void* context) {
 	CCPoint const anchor = obj->getAnchorPointInPoints();
 	std::unordered_set<CCNode*> seen;
 	Walk walk{job.parts, seen, own};
+	// (animated objects hide animation pieces on purpose, so they keep the old rule)
+	walk.takeHidden = !moving;
+	walk.notes = &job.notes;
 	collect(walk, obj, CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -anchor.x, -anchor.y), 0, false);
 	for (Raw& r : job.parts)
 		if (r.sprite == obj) r.root = true;
@@ -177,8 +195,11 @@ void buildObject(void* context) {
 		std::size_t const before = job.parts.size();
 		std::unordered_set<CCNode*> local;
 		Walk side{job.parts, local, own};
+		side.takeHidden = walk.takeHidden;
+		side.notes = walk.notes;
 		collect(side, s, CCAffineTransformConcat(s->nodeToParentTransform(), toCentre), 0, detail);
 		walk.hidden += side.hidden;
+		walk.unhidden += side.unhidden;
 		for (std::size_t i = before; i < job.parts.size(); ++i) job.parts[i].glow = glow;
 		seen.insert(local.begin(), local.end());
 	};
@@ -227,6 +248,7 @@ void buildObject(void* context) {
 		job.height = size.height;
 	}
 	job.hiddenParts = walk.hidden;
+	job.unhiddenParts = walk.unhidden;
 	job.colorBlack = obj->m_isColorSpriteBlack;
 	job.objectBlack = obj->m_isObjectBlack;
 	// "Black" objects (saws, spikes and other hazards) are black unless the level gives them a channel
@@ -453,11 +475,13 @@ bool ObjectBook::build(std::uint32_t key, std::string const* text, int font, ltl
 		if (job.colorBlack) line += ", black detail";
 		if (job.forcedParts > 0) line += ", " + std::to_string(job.forcedParts) + " painted by the game";
 		if (job.hiddenParts > 0) line += ", " + std::to_string(job.hiddenParts) + " hidden sprites left out";
+		if (job.unhiddenParts > 0) line += ", " + std::to_string(job.unhiddenParts) + " hidden sprites taken";
 		if (job.animated) line += ", animated";
 		if (!job.woke) line += ", could not wake it";
 		if (body == 0) line += ", NO BODY PART (only a glow)";
 		if (body == 0 || !job.woke) log::warn("{}", line);
 		else log::info("{}", line);
+		if (job.hiddenParts > 0 || job.unhiddenParts > 0 || job.traits.defaultDetail == kBlackChannel) log::info("[LTL] object {} sprites:{}", key, job.notes);
 	}
 	out.size = {maxX > 0.f ? maxX * 2.0 : job.width, maxY > 0.f ? maxY * 2.0 : job.height};
 	return true;
