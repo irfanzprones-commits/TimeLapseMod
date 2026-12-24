@@ -1,3 +1,13 @@
+v0.0.6-alpha
+
+Status: object_book.cpp passes the project's compile check against stand-in headers. It has NOT been built against the real Geode SDK or run in Geometry Dash.
+
+Fixes
+
+• v0.0.5-alpha did not fix object 1734: the log showed the game had built only its main sprite. The viewer now runs the game's setupCustomSprites on objects that come out with no child sprites, which should add the missing quarters and black body. Unproven until tried.
+• Black detail pieces with no detail channel now default to black.
+
+
 v0.0.5-alpha
 
 Status: the view and viewer tests passed with these code changes. The changed game-facing file (object_book.cpp) has NOT been compiled, and nothing here has been run in Geometry Dash. Treat every item below as unproven until you have tried it.

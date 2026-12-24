@@ -109,6 +109,8 @@ struct BuildJob {
 	bool probed = false, ok = false;
 	bool woke = false, animated = false, objectBlack = false, colorBlack = false;
 	int unhiddenParts = 0;
+	bool setupTried = false, setupOk = false;
+	int childrenAfterSetup = 0;
 	std::string notes;
 	int rootParts = 0, baseParts = 0, detailParts = 0, glowParts = 0, fixedParts = 0, hiddenParts = 0, forcedParts = 0;
 };
@@ -159,6 +161,18 @@ void buildObject(void* context) {
 	if (!obj) return;
 	if (job.text) {
 		if (auto* words = typeinfo_cast<TextGameObject*>(obj)) words->updateTextObject(*job.text, job.defaultFont);
+	}
+
+	// createWithKey alone can leave a type with only its main sprite: a saw then is one quarter, without the other quarters and the black
+	// body. The game adds those in setupCustomSprites. Only a bare object is set up, so nothing gets added twice.
+	if (!job.text && (!obj->getChildren() || obj->getChildren()->count() == 0) && !obj->m_colorSprite) {
+		if (auto* box = ObjectToolbox::sharedState()) {
+			if (char const* frame = box->intKeyToFrame(static_cast<int>(job.key))) {
+				job.setupTried = true;
+				job.setupOk = guarded([obj, frame] { obj->setupCustomSprites(frame); });
+				job.childrenAfterSetup = (obj->getChildren() ? static_cast<int>(obj->getChildren()->count()) : 0) + (obj->m_colorSprite ? 1 : 0);
+			}
+		}
 	}
 
 	// Objects the game keeps asleep until they come into view (saws, monsters, orbs: the "enhanced" and animated ones) are created hidden,
@@ -251,6 +265,7 @@ void buildObject(void* context) {
 	job.unhiddenParts = walk.unhidden;
 	job.colorBlack = obj->m_isColorSpriteBlack;
 	job.objectBlack = obj->m_isObjectBlack;
+	if (job.colorBlack && job.traits.defaultDetail == 0) job.traits.defaultDetail = kBlackChannel;
 	// "Black" objects (saws, spikes and other hazards) are black unless the level gives them a channel
 	if (job.objectBlack && job.traits.defaultBase == 0) job.traits.defaultBase = kBlackChannel;
 
@@ -476,6 +491,7 @@ bool ObjectBook::build(std::uint32_t key, std::string const* text, int font, ltl
 		if (job.forcedParts > 0) line += ", " + std::to_string(job.forcedParts) + " painted by the game";
 		if (job.hiddenParts > 0) line += ", " + std::to_string(job.hiddenParts) + " hidden sprites left out";
 		if (job.unhiddenParts > 0) line += ", " + std::to_string(job.unhiddenParts) + " hidden sprites taken";
+		if (job.setupTried) line += job.setupOk ? ", setup added " + std::to_string(job.childrenAfterSetup) : std::string(", setup faulted");
 		if (job.animated) line += ", animated";
 		if (!job.woke) line += ", could not wake it";
 		if (body == 0) line += ", NO BODY PART (only a glow)";
