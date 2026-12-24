@@ -8,6 +8,7 @@
 #include <type_traits>
 #include <unordered_set>
 
+#include "gd/default_channels.hpp"
 #include "gd/seh.hpp"
 
 using namespace geode::prelude;
@@ -86,7 +87,8 @@ void collect(Walk& walk, CCNode* node, CCAffineTransform const& toObject, int de
 	std::size_t i = 0;
 	for (; i < kids.size() && kids[i]->getZOrder() < 0; ++i) visitKid(kids[i]);
 	if (auto* sprite = typeinfo_cast<CCSprite*>(node)) {
-		if (sprite->getTexture() && sprite->getDisplayedOpacity() > 0) {
+		// (a big saw's main sprite is marked "don't draw" when its children make up the whole picture: drawing it doubles one quarter)
+		if (sprite->getTexture() && sprite->getDisplayedOpacity() > 0 && !(sprite->getDontDraw() && !kids.empty())) {
 			Raw r;
 			r.sprite = sprite;
 			r.toObject = toObject;
@@ -111,6 +113,7 @@ struct BuildJob {
 	int unhiddenParts = 0;
 	bool setupTried = false, setupOk = false;
 	int childrenAfterSetup = 0;
+	bool fromEditor = false, fromTable = false, addedColorSprite = false;
 	std::string notes;
 	int rootParts = 0, baseParts = 0, detailParts = 0, glowParts = 0, fixedParts = 0, hiddenParts = 0, forcedParts = 0;
 };
@@ -154,6 +157,18 @@ Response respondsTo(std::vector<Raw> const& parts, ccColor3B const& marker, F&& 
 	return hit;
 }
 
+// The editor's own object of this type, when one is placed (only read, never changed). The game has set that one up in full; the bare
+// copy made here comes without its default channels, which is why black saws and monsters came out white.
+GameObject* placedObject(int key) {
+	auto* editor = LevelEditorLayer::get();
+	if (!editor || !editor->m_objects) return nullptr;
+	for (unsigned i = 0; i < editor->m_objects->count(); ++i) {
+		auto* o = static_cast<GameObject*>(editor->m_objects->objectAtIndex(i));
+		if (o && o->m_objectID == key) return o;
+	}
+	return nullptr;
+}
+
 // Runs inside the fault guard: asks the game for the object and reads its sprites.
 void buildObject(void* context) {
 	auto& job = *static_cast<BuildJob*>(context);
@@ -163,12 +178,24 @@ void buildObject(void* context) {
 		if (auto* words = typeinfo_cast<TextGameObject*>(obj)) words->updateTextObject(*job.text, job.defaultFont);
 	}
 
+	GameObject* const placed = placedObject(static_cast<int>(job.key));
+	job.fromEditor = placed != nullptr;
+
 	// createWithKey alone can leave a type with only its main sprite: a saw then is one quarter, without the other quarters and the black
 	// body. The game adds those in setupCustomSprites. Only a bare object is set up, so nothing gets added twice.
 	if (!job.text && (!obj->getChildren() || obj->getChildren()->count() == 0) && !obj->m_colorSprite) {
 		if (auto* box = ObjectToolbox::sharedState()) {
 			if (char const* frame = box->intKeyToFrame(static_cast<int>(job.key))) {
 				job.setupTried = true;
+				// the detail sprite (a cogwheel's black body) comes first, so that the setup can hang the other quarters on it
+				std::string color = frame;
+				auto const end = color.rfind("_001.png");
+				auto* cache = CCSpriteFrameCache::sharedSpriteFrameCache();
+				if (end != std::string::npos && cache && (!placed || placed->m_colorSprite)) {
+					color.insert(end, "_color");
+					if (cache->spriteFrameByName(color.c_str()))
+						job.addedColorSprite = guarded([obj, &color] { obj->addColorSprite(color); });
+				}
 				job.setupOk = guarded([obj, frame] { obj->setupCustomSprites(frame); });
 				job.childrenAfterSetup = (obj->getChildren() ? static_cast<int>(obj->getChildren()->count()) : 0) + (obj->m_colorSprite ? 1 : 0);
 			}
@@ -265,6 +292,22 @@ void buildObject(void* context) {
 	job.unhiddenParts = walk.unhidden;
 	job.colorBlack = obj->m_isColorSpriteBlack;
 	job.objectBlack = obj->m_isObjectBlack;
+	// the built-in table first: it also knows the types that no longer have an object in the level
+	if (auto const* known = defaultChannelsFor(job.key)) {
+		job.fromTable = true;
+		if (known->base) job.traits.defaultBase = known->base;
+		if (known->detail) job.traits.defaultDetail = known->detail;
+	}
+	// the game's own object wins over the table
+	if (placed) {
+		// the type's default channels (not m_colorID: that is what the user chose for that one object, and the recording has it)
+		if (placed->m_baseColor && placed->m_baseColor->m_defaultColorID > 0)
+			job.traits.defaultBase = static_cast<std::uint32_t>(placed->m_baseColor->m_defaultColorID);
+		if (placed->m_detailColor && placed->m_detailColor->m_defaultColorID > 0)
+			job.traits.defaultDetail = static_cast<std::uint32_t>(placed->m_detailColor->m_defaultColorID);
+		job.colorBlack = placed->m_isColorSpriteBlack;
+		job.objectBlack = placed->m_isObjectBlack;
+	}
 	if (job.colorBlack && job.traits.defaultDetail == 0) job.traits.defaultDetail = kBlackChannel;
 	// "Black" objects (saws, spikes and other hazards) are black unless the level gives them a channel
 	if (job.objectBlack && job.traits.defaultBase == 0) job.traits.defaultBase = kBlackChannel;
@@ -492,12 +535,14 @@ bool ObjectBook::build(std::uint32_t key, std::string const* text, int font, ltl
 		if (job.hiddenParts > 0) line += ", " + std::to_string(job.hiddenParts) + " hidden sprites left out";
 		if (job.unhiddenParts > 0) line += ", " + std::to_string(job.unhiddenParts) + " hidden sprites taken";
 		if (job.setupTried) line += job.setupOk ? ", setup added " + std::to_string(job.childrenAfterSetup) : std::string(", setup faulted");
+		if (job.addedColorSprite) line += ", detail sprite added";
+		line += job.fromEditor ? ", defaults read from the editor" : job.fromTable ? ", defaults from the built-in table" : ", defaults of the bare copy";
 		if (job.animated) line += ", animated";
 		if (!job.woke) line += ", could not wake it";
 		if (body == 0) line += ", NO BODY PART (only a glow)";
 		if (body == 0 || !job.woke) log::warn("{}", line);
 		else log::info("{}", line);
-		if (job.hiddenParts > 0 || job.unhiddenParts > 0 || job.traits.defaultDetail == kBlackChannel) log::info("[LTL] object {} sprites:{}", key, job.notes);
+		if (job.childrenAfterSetup > 0 || job.hiddenParts > 0 || job.unhiddenParts > 0 || job.traits.defaultDetail == kBlackChannel) log::info("[LTL] object {} sprites:{}", key, job.notes);
 	}
 	out.size = {maxX > 0.f ? maxX * 2.0 : job.width, maxY > 0.f ? maxY * 2.0 : job.height};
 	return true;

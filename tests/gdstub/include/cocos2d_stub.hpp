@@ -354,6 +354,7 @@ public:
 	static CCSprite* create(const char* pszFileName);            // :108
 	static CCSprite* createWithSpriteFrameName(const char* pszSpriteFrameName);  // :157
 	ccV3F_C4B_T2F_Quad getQuad(void);                            // :435 (inline in the real header)
+	bool getDontDraw(void) const;                                // CC_SYNTHESIZE_NV(bool, m_bDontDraw, DontDraw)
 };
 
 // misc_nodes/CCRenderTexture.h:54 (class, derives CCNode), :62 (CC_PROPERTY(CCSprite*, m_pSprite, Sprite): getSprite), :86 (create(w, h),

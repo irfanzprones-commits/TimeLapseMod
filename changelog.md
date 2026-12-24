@@ -1,3 +1,27 @@
+v0.0.8-alpha
+
+Status: object_book.cpp passes the project's compile check against stand-in headers. It has NOT been built against the real Geode SDK or run in Geometry Dash.
+
+Fixes
+
+• Types with no object left in the level can now get their default colours from a built-in table (from the MIT-licensed GDRWeb project), so deleted black saws should not show white. An object in the editor still takes priority.
+
+
+v0.0.7-alpha
+
+Status: object_book.cpp passes the project's compile check against stand-in headers. It has NOT been built against the real Geode SDK or run in Geometry Dash.
+
+Fixes
+
+• Black saws and monsters that came out white: default colour channels are now read from an object of the same type in the editor.
+• Cogwheels such as 1734: the detail sprite (the black body) is now added before the game sets up the pieces.
+• A main sprite the game marks as not drawn is no longer drawn on top of its own quarters.
+
+Known limit
+
+• A type with no object left in the level still uses the bare copy's defaults, so it can show white.
+
+
 v0.0.6-alpha
 
 Status: object_book.cpp passes the project's compile check against stand-in headers. It has NOT been built against the real Geode SDK or run in Geometry Dash.
