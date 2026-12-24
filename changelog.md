@@ -1,3 +1,17 @@
+v0.0.5-alpha
+
+Status: the view and viewer tests passed with these code changes. The changed game-facing file (object_book.cpp) has NOT been compiled, and nothing here has been run in Geometry Dash. Treat every item below as unproven until you have tried it.
+
+Fixes
+
+• Big sawblades (for example object 1734) should no longer lose pieces in the viewer. Child sprites the game keeps hidden are now captured for objects that are not animated. It is not yet confirmed that this brings back the whole black body.
+• Parts with a fixed colour no longer take blending from the base colour channel, which could make black parts invisible.
+
+Changes
+
+• The log gets an extra "[LTL] object ... sprites" line for objects with hidden sprites or a black detail channel, listing each sprite's depth, zOrder, visibility, opacity and colour.
+
+
 v0.0.4-alpha
 
 Status: the automated tests pass, and the changed game-facing files were type-checked against stand-in headers. This version has NOT been compiled against the real Geode SDK or bindings, and has not been run in Geometry Dash. Treat every item below as unproven until you have tried it.

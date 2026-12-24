@@ -3,7 +3,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(LevelTimelapse VERSION 0.0.4)
+project(LevelTimelapse VERSION 0.0.5)
 
 if (NOT DEFINED ENV{GEODE_SDK})
 	message(FATAL_ERROR "Define the GEODE_SDK environment variable (path to the Geode SDK, 6.1.0).")
