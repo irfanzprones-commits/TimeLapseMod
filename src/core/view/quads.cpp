@@ -49,7 +49,8 @@ void QuadStore::set(std::uint32_t node, const ObjectVisual& v, const ObjectProto
 		const Paint* paint = part.role == Role::Detail ? &look.detail : (part.role == Role::Glow ? &look.glow : &look.base);
 		if (part.role != Role::Fixed && paint->tint) color = paint->color;
 		alpha = scale255(alpha, paint->alpha);
-		additive = part.role == Role::Glow || paint->blend;
+		// a fixed part follows no channel, so it takes no blending from one (black blended additively is invisible)
+		additive = part.role == Role::Glow || (part.role != Role::Fixed && paint->blend);
 		if (alpha == 0) continue;
 
 		Entry e;
