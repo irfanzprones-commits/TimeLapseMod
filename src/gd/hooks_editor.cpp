@@ -227,6 +227,8 @@ class $modify(LTEditorUI, EditorUI) {
 		EditorUI::editGroup(sender);
 	}
 
+	// The bindings give editColor and editHSV no iOS address, so Geode refuses to build a hook for them there.
+#ifndef GEODE_IS_IOS
 	void editColor() {
 		LTL_SCOPE(UiEditColor);
 		EditorUI::editColor();
@@ -236,6 +238,7 @@ class $modify(LTEditorUI, EditorUI) {
 		LTL_SCOPE(UiEditHSV);
 		EditorUI::editHSV();
 	}
+#endif
 
 	void editObjectSpecial(int type) {
 		LTL_SCOPE(UiEditObjectSpecial);

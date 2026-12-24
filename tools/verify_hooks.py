@@ -183,6 +183,7 @@ def read_glue(src_dir):
     methods_members = []
     for path in sorted(glob.glob(os.path.join(src_dir, 'gd', '*.cpp'))):
         src = broma.strip_comments(open(path, encoding='utf-8').read())
+        src = re.sub(r'(?m)^[ \t]*#.*$', '', src)  # platform guards (#ifndef GEODE_IS_IOS) are not part of a signature
         for m in MODIFY_RE.finditer(src):
             end = broma.match_brace(src, m.end() - 1)
             for text, brace in broma.parse_statements(src[m.end():end]):
