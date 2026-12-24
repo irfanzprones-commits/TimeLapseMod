@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 
+#include "core/video/ffmpeg.hpp"
 #include "core/replay/engine.hpp"
 #include "core/ui/async_open.hpp"
 #include "core/view/geometry.hpp"
@@ -14,9 +15,14 @@
 namespace ltl::gd {
 
 // ---- places
-std::filesystem::path configuredFfmpeg();   // the "FFmpeg program" setting; empty when unset
+// The FFmpeg chosen by the player: picked or typed in the Export tab, else the "FFmpeg program" setting. Empty: none chosen.
+std::filesystem::path configuredFfmpeg();
+void chooseFfmpeg(std::filesystem::path const& path);        // empty: back to the setting / automatic search
 std::filesystem::path ffmpegInstallDir();   // where a downloaded FFmpeg lives (the mod's save folder)
-std::filesystem::path findFfmpegNow();      // the custom one, the downloaded one or one on PATH; empty when none
+// Everywhere an ffmpeg.exe is looked for, in order: the chosen one only, or the downloaded one, the mod's config and resources
+// folders, the game folder, PATH and the usual install folders. ltl::video::locateFfmpeg runs each and keeps the first that works.
+ltl::video::LocateSpec ffmpegLocateSpec();
+void chooseExportFolder(std::filesystem::path const& folder);
 std::filesystem::path exportFolder();       // the "Export folder" setting, or the mod's own; made when it is missing
 std::string ffmpegDownloadUrl();
 // A file in exportFolder() for this level that does not exist yet.

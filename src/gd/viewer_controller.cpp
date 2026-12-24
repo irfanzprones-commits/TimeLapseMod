@@ -1,3 +1,4 @@
+#include "gd/touch_input.hpp"
 #include "gd/viewer_controller.hpp"
 
 #include <Geode/ui/GeodeUI.hpp>
@@ -20,7 +21,6 @@
 #include "core/ui/live_follow.hpp"
 #include "gd/area_select.hpp"
 #include "gd/export_host.hpp"
-#include "gd/export_popup.hpp"
 #include "gd/object_book.hpp"
 #include "gd/open_job.hpp"
 #include "gd/recorder_host.hpp"
@@ -36,7 +36,7 @@ namespace {
 // The controller of the editor that is open (see viewer_controller.hpp). Main thread only.
 ViewerController* s_current = nullptr;
 
-constexpr int kSceneZ = 99990;           // above the editor and its popups: this is an overlay
+constexpr int kSceneZ = 100;             // above the editor, BELOW the game's popups (they open at 105 or higher) and notifications
 constexpr int kMaxFailures = 3;          // consecutive failed frames before the viewer switches itself off
 constexpr double kStatusEveryMs = 100.0; // how often the recorder's figures are read while the viewer is visible
 constexpr float kFallbackW = 320.f;      // the picture's size until the panel says what it is
@@ -162,6 +162,9 @@ bool ViewerController::setup() {
 	m_chrome = ChromeNode::create();
 	if (!m_chrome) return false;
 	this->addChild(m_chrome, 1);
+#ifdef GEODE_IS_MOBILE
+	if (auto* touch = createViewerTouchLayer()) this->addChild(touch, 2);  // phones send no mouse events
+#endif
 	this->setVisible(false);  // a closed viewer costs the scene traversal one branch
 
 	CCSize const win = CCDirector::sharedDirector()->getWinSize();
@@ -181,6 +184,7 @@ void ViewerController::retire() {
 	if (s_current == this) s_current = nullptr;
 	try {
 		if (m_viewer) m_viewer->pointerCancel();
+		m_export.reset();  // a running export is cancelled: it belongs to this editor session
 		m_win.reset();  // the window goes with the editor
 		releaseTarget();
 	} catch (...) {
@@ -238,7 +242,9 @@ void ViewerController::update(float) {
 				m_reload = false;
 				beginOpen();
 			}
+#ifndef GEODE_IS_MOBILE
 			if (!m_win) pollPointer(now);  // with the window open the pointer is the window's, not the game's
+#endif
 			if (auto engine = m_viewer->pollLoading()) adoptEngine(std::move(engine));
 			if (m_layer && m_layer->failed()) {
 				dropPicture();
@@ -476,6 +482,43 @@ bool ViewerController::primaryButton(bool down) noexcept {
 	return false;
 }
 
+bool ViewerController::touchBegan(CCPoint point) noexcept {
+	try {
+		if (!live()) return false;
+		syncScreen();
+		bool const taken = m_viewer->pointerDown({point.x, point.y}, steadyNowMs());
+		return taken || modal();
+	} catch (std::exception const& e) {
+		fail("touchBegan", e.what());
+	} catch (...) {
+		fail("touchBegan", "unknown exception");
+	}
+	return false;
+}
+
+void ViewerController::touchMoved(CCPoint point) noexcept {
+	try {
+		if (live()) m_viewer->pointerMove({point.x, point.y}, steadyNowMs());
+	} catch (std::exception const& e) {
+		fail("touchMoved", e.what());
+	} catch (...) {
+		fail("touchMoved", "unknown exception");
+	}
+}
+
+void ViewerController::touchEnded(CCPoint point) noexcept {
+	try {
+		if (!live()) return;
+		double const now = steadyNowMs();
+		m_viewer->pointerUp({point.x, point.y}, now);
+		m_viewer->pointerMove({-1.0e5, -1.0e5}, now);  // a finger that lifted is over nothing: no hover, no tooltip
+	} catch (std::exception const& e) {
+		fail("touchEnded", e.what());
+	} catch (...) {
+		fail("touchEnded", "unknown exception");
+	}
+}
+
 void ViewerController::otherButton(bool down) noexcept {
 	try {
 		if (live() && !(m_win && down)) m_viewer->otherButton(down);
@@ -556,20 +599,31 @@ void ViewerController::hostSkipAfkChanged(bool on) {
 	writeSetting("idle-skip", on ? 1.0 : 0.0);
 }
 
-void ViewerController::hostExportVideo() {
-	// The export needs FFmpeg: say so before anything else, not only when the export button of the window is pressed. (The window still
-	// opens: it is where the path is explained and where the download is offered.)
-	if (findFfmpegNow().empty()) {
-		bool const offered = settings().ffmpegAutoDownload;
-		toast(offered ? "FFmpeg is not installed. The export will offer to download it."
-		              : "FFmpeg is not installed. Set its path in the mod's settings (\"FFmpeg program\") to export videos.",
-		      NotificationIcon::Warning, 5.f);
+const ltl::ui::ExportView* ViewerController::hostExportView() { return m_export ? &m_export->view() : nullptr; }
+
+void ViewerController::hostExportTab(bool open) {
+	m_dirty = true;
+	if (!open) {
+		if (m_export) m_export->closed();
+		return;
 	}
-	ExportPopup::setAreaPicker([](std::function<void(std::optional<ltl::view::Rect>)> done) {
-		if (ViewerController* self = ViewerController::current()) self->pickArea(std::move(done));
-		else if (done) done(std::nullopt);
-	});
-	ExportPopup::open(true);
+	if (!m_export) {
+		ExportPanel::Hooks hooks;
+		hooks.pickArea = [](std::function<void(std::optional<ltl::view::Rect>)> done) {
+			if (ViewerController* self = ViewerController::current()) self->pickArea(std::move(done));
+			else if (done) done(std::nullopt);
+		};
+		hooks.notice = [](std::string const& text) { toast(text, NotificationIcon::Info, 3.f); };
+		m_export = std::make_unique<ExportPanel>(std::move(hooks));
+		if (auto* scene = CCDirector::sharedDirector()->getRunningScene())
+			if (auto* pump = m_export->pumpNode()) scene->addChild(pump);  // polls it and renders its exports
+	}
+	m_export->opened();
+}
+
+void ViewerController::hostExportPress(ltl::ui::ExportControl control) {
+	if (m_export) m_export->press(control);
+	m_dirty = true;
 }
 
 void ViewerController::pickArea(std::function<void(std::optional<ltl::view::Rect>)> done) {
@@ -622,7 +676,11 @@ void ViewerController::hostPlaceSettled() {
 // offered again in this editor session.
 
 bool ViewerController::windowAllowed() const noexcept {
+#ifdef GEODE_IS_WINDOWS
 	return settings().separateWindow;  // (never throws; read from Geode again only after a change)
+#else
+	return false;  // the separate window is Win32 only
+#endif
 }
 
 void ViewerController::syncWindowButton() {
@@ -804,8 +862,12 @@ void ViewerController::renderWindowFrame() noexcept {
 			TargetPass pass(*m_rt, m_layer, scaleX, scaleY);
 			CCNode::visit();  // the viewer: the picture and the controls, into the target
 			drainGlErrors();
+#ifdef GEODE_IS_WINDOWS
 			glReadPixels(0, 0, m_rtPixels.w, m_rtPixels.h, GL_BGRA, GL_UNSIGNED_BYTE, readTo);  // the target's framebuffer is bound until `pass` ends
 			readOk = glGetError() == GL_NO_ERROR;
+#else
+			(void)readTo;  // only the Win32 window wants these pixels (and OpenGL ES has no GL_BGRA); never reached elsewhere
+#endif
 		}
 		if (!readOk) {
 			windowFault("reading the picture back from the graphics card failed");

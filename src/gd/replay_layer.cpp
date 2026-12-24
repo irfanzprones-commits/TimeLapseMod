@@ -396,15 +396,16 @@ private:
 			m_groundPremultiplied = t ? t->hasPremultipliedAlpha() : true;
 		}
 		if (m_lineId != m_style.art.line) loadFloorLine(m_style.art.line);
-		// Where the real editor draws its ground, and how big its tiles are: asked until the editor has told (it is not always set up yet when
-		// the viewer is). Until then the game's own numbers: floor at level height 90, tiles as large as their picture.
+		// How big the real editor draws its ground tiles: asked until the editor has told (it is not always set up yet when the viewer is).
+		// Until then tiles are as large as their picture.
 		if (!m_editorGround.valid) {
 			m_editorGround = ltl::gd::measureEditorGround();
 			if (m_editorGround.valid)
-				log::info("[LTL] the editor's ground: floor line at height {:.2f}, tiles {:.3f} x {:.3f} times their picture", m_editorGround.floorY,
-				          m_editorGround.scaleX, m_editorGround.scaleY);
+				log::info("[LTL] the editor's ground tiles: {:.3f} x {:.3f} times their picture", m_editorGround.scaleX, m_editorGround.scaleY);
 		}
-		double const floorY = m_editorGround.valid ? static_cast<double>(m_editorGround.floorY) : ltl::view::kGroundY;
+		// The floor line is level height 0 in the heights a recording keeps. (Reading it off the editor's object layer gave 90, which is
+		// the same line in the EDITOR's heights: that drew the ground three blocks too high.)
+		double const floorY = ltl::view::kGroundY;
 		float const scaleX = m_editorGround.valid ? m_editorGround.scaleX : 1.f, scaleY = m_editorGround.valid ? m_editorGround.scaleY : 1.f;
 		// the ground: ONE row of the texture hanging from the floor line, as in the game (not a pile of rows)
 		float const tileW = (m_groundTileW > 8.f ? m_groundTileW : 128.f) * scaleX;

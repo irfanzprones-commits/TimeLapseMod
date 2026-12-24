@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <version>
+#include <cstdlib>
+#include <cstdio>
+#include <cctype>
 #include <map>
 
 namespace ltl::rec {
@@ -31,11 +35,26 @@ bool parseIntegral(std::string_view v, T& out) {
 
 bool parseFloat32(std::string_view v, float& out) {
 	if (v.empty()) return false;
+#if defined(__cpp_lib_to_chars)
 	float tmp = 0;
 	const auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), tmp);
 	if (ec != std::errc{} || p != v.data() + v.size()) return false;
 	out = tmp;
 	return true;
+#else
+	// The Android and Apple standard libraries have no floating-point from_chars. strtof, held to the same strictness: the
+	// whole text, no leading blank or '+', no hexadecimal.
+	if (v.size() > 63 || v.front() == '+' || std::isspace(static_cast<unsigned char>(v.front())) || v.find_first_of("xX") != std::string_view::npos)
+		return false;
+	char buf[64];
+	v.copy(buf, v.size());
+	buf[v.size()] = '\0';
+	char* end = nullptr;
+	const float tmp = std::strtof(buf, &end);
+	if (end != buf + v.size()) return false;
+	out = tmp;
+	return true;
+#endif
 }
 
 // "0", "-12", "345" but not "007", "-0", "+5", "1.0", " 5".
@@ -90,9 +109,18 @@ void setProp(std::vector<Prop>& props, std::uint32_t key, PropValue value) {
 
 std::string fmtFloat(float v) {
 	char buf[48];
+#if defined(__cpp_lib_to_chars)
 	const auto [p, ec] = std::to_chars(buf, buf + sizeof(buf), v);
 	if (ec != std::errc{}) return "0";
 	return std::string(buf, p);
+#else
+	// (no floating-point to_chars on older Apple systems): the shortest digits that read back as the same float
+	for (int digits = 1; digits <= 9; ++digits) {
+		std::snprintf(buf, sizeof(buf), "%.*g", digits, static_cast<double>(v));
+		if (std::strtof(buf, nullptr) == v) break;
+	}
+	return buf;
+#endif
 }
 
 std::string fmtProp(const PropValue& v) {

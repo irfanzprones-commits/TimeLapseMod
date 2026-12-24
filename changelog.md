@@ -1,3 +1,21 @@
+v0.0.4-alpha
+
+Status: the automated tests pass, and the changed game-facing files were type-checked against stand-in headers. This version has NOT been compiled against the real Geode SDK or bindings, and has not been run in Geometry Dash. Treat every item below as unproven until you have tried it.
+
+Fixes
+
+• The viewer drew the ground 3 blocks too high. Recordings keep level-data heights (floor = 0), but the floor was drawn at the editor's height (90). The export area picker had the same offset.
+• Objects could miss pieces (sawblades showing only an outline). The detail sprite is now attached the way the game does it for a standalone object, the object's own hidden pieces are included, and black hazards keep their black.
+• The viewer sat at a z-order above the game's popups; it now sits between the editor and popups.
+• AFK button: its "on" colour was hidden while the pointer was over it, so a click seemed to do nothing. It stays visibly on, and a message says how much pause time it affects.
+• FFmpeg: it is only "ready" after `ffmpeg -version` runs. It is looked for in the mod's download, config and resources folders, the game folder, PATH and the usual Windows install folders. Quoted paths and folders are accepted. The download no longer passes full paths to curl (which broke non-English user names), stops if the connection stalls, shows a percentage and is test-run after unpacking.
+
+New
+
+• The Export popups are replaced by an FFmpeg / Export tab in the viewer window.
+• A time lapse button in the editor's pause menu (needs the Node IDs mod), using the mod's icon.
+• Android and iOS build targets: touch input for the viewer; video export shows a notice there.
+
 
 v0.0.3-alpha
 

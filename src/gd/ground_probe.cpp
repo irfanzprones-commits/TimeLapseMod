@@ -33,13 +33,10 @@ EditorGround measureEditorGround() noexcept {
 		CCPoint const a = objects->convertToNodeSpace(tile->convertToWorldSpace(CCPoint(0.f, 0.f)));
 		CCPoint const b = objects->convertToNodeSpace(tile->convertToWorldSpace(CCPoint(size.width, size.height)));
 		float const width = std::fabs(b.x - a.x), height = std::fabs(b.y - a.y);
-		float const top = std::max(a.y, b.y);
-		if (!std::isfinite(width) || !std::isfinite(height) || !std::isfinite(top)) return out;
+		if (!std::isfinite(width) || !std::isfinite(height)) return out;
 		float const sx = width / size.width, sy = height / size.height;
-		// sanity: a floor between the bottom of the level and the top of the first screenful, a tile scale of the right order
-		if (top < 0.f || top > 400.f || sx < 0.2f || sx > 5.f || sy < 0.2f || sy > 5.f) return out;
+		if (sx < 0.2f || sx > 5.f || sy < 0.2f || sy > 5.f) return out;  // sanity: a tile scale of the right order
 		out.valid = true;
-		out.floorY = top;
 		out.scaleX = sx;
 		out.scaleY = sy;
 	} catch (...) {

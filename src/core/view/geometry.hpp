@@ -11,6 +11,13 @@
 
 namespace ltl::view {
 
+// Two height systems meet in this mod. A recording keeps the heights the game writes into level data (GameObject::getSaveString),
+// where the floor line is 0 and a block standing on it has y = 15. The open editor's object layer puts the same floor at 90
+// (that block sits at y = 105 there). Anything read from the editor's nodes must be brought into level data heights before it
+// is compared with a recording.
+inline constexpr double kEditorFloorOffset = 90.0;
+inline constexpr double levelYFromEditorY(double editorY) { return editorY - kEditorFloorOffset; }
+
 struct Vec2 {
 	double x = 0.0, y = 0.0;
 	bool operator==(const Vec2&) const = default;

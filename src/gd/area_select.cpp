@@ -9,7 +9,7 @@ namespace ltl::gd {
 
 namespace {
 
-// The editor's object layer: its coordinates are the level's (an object saved at x, y sits at x, y in it).
+// The editor's object layer. Its heights are the editor's: 90 above the heights level data (and so a recording) keeps.
 CCNode* editorObjectLayer() {
 	GameManager* gm = GameManager::sharedState();
 	LevelEditorLayer* editor = gm ? gm->m_levelEditorLayer : nullptr;
@@ -28,7 +28,7 @@ bool AreaSelect::show(Done done) {
 		return false;
 	}
 	layer->autorelease();
-	scene->addChild(layer, 99995);
+	scene->addChild(layer, 101);  // just above the viewer (z 100), still below popups
 	return true;
 }
 
@@ -54,6 +54,7 @@ bool AreaSelect::toLevel(CCTouch* touch, CCPoint& out) const {
 	CCNode* layer = editorObjectLayer();
 	if (!layer || !touch) return false;
 	out = layer->convertToNodeSpace(touch->getLocation());
+	out.y = static_cast<float>(ltl::view::levelYFromEditorY(out.y));  // into the recording's heights (floor = 0)
 	return true;
 }
 

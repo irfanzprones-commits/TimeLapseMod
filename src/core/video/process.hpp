@@ -23,6 +23,7 @@ struct ProcessSpec {
 	std::filesystem::path program;
 	std::vector<std::string> args;    // UTF-8
 	std::filesystem::path logFile;    // gets the program's standard output and error; empty: discarded
+	std::filesystem::path workingDir;  // where it runs; empty: where the game runs
 	bool pipeInput = false;
 };
 

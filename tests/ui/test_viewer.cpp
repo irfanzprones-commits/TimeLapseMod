@@ -1688,7 +1688,8 @@ TEST(the_settings_and_afk_buttons_reach_the_host_only_when_the_config_offers_the
 	REQUIRE_EQ(r.host.skipAfk.size(), 2u);
 	CHECK(r.host.skipAfk[1]);
 	CHECK(r.v.session()->skipIdle());
-	CHECK(!r.host.notices.empty());    // the player is told what the press did
+	REQUIRE(!r.host.notices.empty());  // the player is told what the press did
+	CHECK(r.host.notices.back().find("Skip AFK on") != std::string::npos);
 	// the settings button works without a recording too (it is the mod's, not the recording's)
 	Bare b(cfg);
 	b.v.open();

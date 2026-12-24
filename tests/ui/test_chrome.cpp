@@ -1454,3 +1454,35 @@ TEST(the_time_text_keeps_clear_of_the_live_button_and_every_other_button) {
 	}
 	CHECK(shown > 10);   // the check above is not about nothing
 }
+
+TEST(skip_afk_looks_switched_on_even_while_the_pointer_is_over_it) {
+	PanelModel p;
+	p.setScreen(Size{1200, 800});
+	p.setMode(Mode::Fullscreen);
+	Rig r(p);
+	LayoutOptions opt;
+	opt.mode = p.mode();
+	opt.skipAfkButton = true;
+	r.in.layout = computeLayout(p.frame(), r.cfg, opt);
+	REQUIRE(r.in.layout.visible(Widget::SkipAfk));
+	const Rect button = r.in.layout.rect(Widget::SkipAfk);
+	r.in.hover = Widget::SkipAfk;  // where the pointer is right after a click
+
+	const auto look = [&](bool on) {
+		r.in.transport.skipIdle = on;
+		Chrome c;
+		c.update(r.in);
+		std::vector<DrawOp> ops;
+		for (const DrawList* list : {&c.statics(), &c.dynamics()})
+			for (const DrawOp& op : *list) {
+				const Rect at = op.kind == DrawOp::Kind::Line ? Rect{op.p[0].x, op.p[0].y, op.p[1].x, op.p[1].y} : op.box;
+				if ((op.kind == DrawOp::Kind::Rect || op.kind == DrawOp::Kind::Line) && within(at, button)) ops.push_back(op);
+			}
+		return ops;
+	};
+	const std::vector<DrawOp> on = look(true), off = look(false);
+	REQUIRE(!on.empty());
+	REQUIRE(!off.empty());
+	CHECK(!(on.front().fill == off.front().fill));  // another fill, hovered or not
+	CHECK(on.size() == off.size() + 1);             // and the mark under the word
+}

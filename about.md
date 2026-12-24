@@ -19,9 +19,12 @@ Level Timelapse quietly records how you build a level in the editor, then lets y
 
 1. Install the mod and open any level in the editor. Recording starts by itself.
 2. Build something. Save and leave when you are done.
-3. Open the editor again and press **Alt+T** to show or hide the viewer.
+3. Open the editor again. Show or hide the viewer with the **time lapse button in the editor's pause menu**, or press **Alt+T**.
 
-There is no editor button yet, so the viewer is opened with the hotkey.
+## The viewer's two tabs
+
+* **Viewer**: the replay.
+* **FFmpeg / Export** (Windows): video settings, what to export, and FFmpeg. It shows whether FFmpeg was found and where. **Download** fetches it, **Browse** or **Type path** points at your own copy, **Test** checks again. **Export video** then renders the file; keep the level open until it finishes.
 
 ## Hotkeys
 
@@ -44,7 +47,7 @@ Every hotkey can be rebound in the mod's settings.
 
 ## Your recordings and your disk
 
-Recordings are ordinary files in the mod's save folder, under `recordings/`. They stay on your computer: the mod contains no networking code and uploads nothing.
+Recordings are ordinary files in the mod's save folder, under `recordings/`. They stay on your computer: the mod uploads nothing. The only thing it ever downloads is FFmpeg, and only after you agree.
 
 By default old recordings are cleaned up once all of them together take more than **4 GB**, and at least the **5** newest are always kept. The recording being written is never deleted. You can change the size limit, add an age limit, or turn cleanup off in the settings. Turning **Record my edits** off stops all recording and writes nothing.
 
@@ -56,7 +59,8 @@ Two switches at the bottom are for development only and are off by default (the 
 
 ## Known limits
 
-* **Windows only**, Geometry Dash **2.2091**, Geode **6.0.0**.
+* Geometry Dash **2.2091**, Geode **6.1.0**, and the **Node IDs** mod. Video export and the separate window are **Windows only**.
+* **Android and iOS are new and untested**: recording and the viewer are meant to work (open it from the pause menu), with no pinch zoom yet.
 * The **separate window** option (for a second monitor) is experimental and is off by default. If it misbehaves, the viewer goes back into the editor.
 * The recorder does not store camera movement yet, so the "follow editor" camera behaves like "follow edits".
 * A live viewer has no Reload button. Some playback settings apply the next time a recording is opened.

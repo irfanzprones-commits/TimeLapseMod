@@ -1,11 +1,13 @@
 #include "gd/viewer_window.hpp"
 
+#include <Geode/platform/cplatform.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <exception>
 
-#if defined(_WIN32)
+#ifdef GEODE_IS_WINDOWS
 	#ifndef NOMINMAX
 		#define NOMINMAX
 	#endif
@@ -17,7 +19,7 @@
 
 namespace ltl::gd {
 
-#if defined(_WIN32)
+#ifdef GEODE_IS_WINDOWS
 
 namespace {
 
@@ -354,7 +356,7 @@ void ViewerWindow::setTitle(const std::string& title) {
 	SetWindowTextW(m_->hwnd, w.c_str());
 }
 
-#else  // not Windows: there is no separate window (the mod only runs on Windows; this keeps the unit compiling elsewhere)
+#else  // Android / iOS: there is no separate window (it is Win32 code); these keep the unit compiling and linking
 
 struct ViewerWindow::Impl {};
 

@@ -22,7 +22,7 @@ Rect Viewer::contentRect() const {
 	return L.visible(Widget::Content) ? L.rect(Widget::Content) : Rect::nothing();
 }
 
-bool Viewer::pictureWanted() const { return visible() && !collapsed() && session_ != nullptr; }
+bool Viewer::pictureWanted() const { return visible() && !collapsed() && !ui_.exportTab() && session_ != nullptr; }
 
 bool Viewer::restorePlace(std::string_view text) {
 	if (!ui_.panel().restore(text)) return false;
@@ -68,7 +68,28 @@ void Viewer::close() {
 	if (wasWindow) host_.requestWindow(false);
 }
 
+void Viewer::setExportTab(bool on) {
+	if (on == ui_.exportTab() || (on && !cfg_.ui.exportButton)) return;
+	ui_.cancelGesture();
+	drain();
+	if (on && session_ && session_->transport().playing) session_->togglePlay();  // the replay is out of sight: pause it
+	ui_.setExportTab(on);
+	host_.exportTabChanged(on);
+	syncExportState();
+	notifyIfChanged();
+}
+
+void Viewer::syncExportState() {
+	if (!ui_.exportTab()) return;
+	const ExportView* v = host_.exportView();
+	ui_.setExportState(!v || v->supported, v && v->running);
+}
+
 bool Viewer::escape() {
+	if (visible() && ui_.exportTab()) {  // Escape leaves the tab first
+		setExportTab(false);
+		return true;
+	}
 	if (mode() != Mode::Fullscreen) return false;
 	applyMode(Mode::Pip);
 	return true;
@@ -155,6 +176,7 @@ void Viewer::detach() {
 // ---- input
 
 bool Viewer::pointerDown(Vec2 p, double nowMs) {
+	syncExportState();
 	if (!visible()) return false;
 	const bool taken = ui_.pointerDown(p, nowMs);
 	drain();
@@ -162,6 +184,7 @@ bool Viewer::pointerDown(Vec2 p, double nowMs) {
 }
 
 bool Viewer::pointerMove(Vec2 p, double nowMs) {
+	syncExportState();
 	if (!visible()) return false;
 	const bool taken = ui_.pointerMove(p, nowMs);
 	drain();
@@ -169,6 +192,7 @@ bool Viewer::pointerMove(Vec2 p, double nowMs) {
 }
 
 bool Viewer::pointerUp(Vec2 p, double nowMs) {
+	syncExportState();
 	if (!visible() && !ui_.pressHeld()) return false;  // a press the panel took is the panel's until its release, even if the panel is gone by now
 	const bool taken = ui_.pointerUp(p, nowMs);
 	drain();
@@ -233,9 +257,15 @@ void Viewer::route(const Command& c) {
 		case Cmd::Close: close(); break;
 		case Cmd::AddBookmark: host_.addBookmark(); break;
 		case Cmd::Reload: host_.reload(); break;
-		case Cmd::ExportVideo:
-			if (cfg_.ui.exportButton) host_.exportVideo();
+		case Cmd::ExportVideo: setExportTab(true); break;
+		case Cmd::ShowReplay: setExportTab(false); break;
+		case Cmd::ExportPress: {
+			const auto control = static_cast<ExportControl>(static_cast<int>(c.value));
+			const ExportView* v = host_.exportView();
+			if (ui_.exportTab() && v && exportControlEnabled(control, *v)) host_.exportPress(control);
+			syncExportState();  // the press may have started or stopped a run
 			break;
+		}
 		case Cmd::OpenSettings:
 			if (cfg_.ui.settingsButton) host_.openSettings();
 			break;
@@ -252,11 +282,17 @@ void Viewer::playback(const Command& c) {
 		case Cmd::SlowDown: s.slowDown(); break;
 		case Cmd::ResetSpeed: s.resetSpeed(); break;
 		case Cmd::ToggleFit: s.toggleFit(); break;
-		case Cmd::ToggleSkipAfk:
+		case Cmd::ToggleSkipAfk: {
+			const std::uint64_t hiddenBefore = s.transport().skippedMs;  // pause time the playback was leaving out
 			s.toggleSkipIdle();
-			host_.skipAfkChanged(s.skipIdle());
-			host_.notice(s.skipIdle() ? "Skip AFK: on (stretches without edits play in a moment)" : "Skip AFK: off (everything plays at its real length)");
+			const bool on = s.skipIdle();
+			host_.skipAfkChanged(on);
+			// say what the press changed: with no long pause in the recording, nothing on screen would
+			const std::uint64_t pauses = on ? s.transport().skippedMs : hiddenBefore;
+			if (pauses == 0) host_.notice(on ? "Skip AFK on. This recording has no pause long enough to skip." : "Skip AFK off.");
+			else host_.notice(on ? "Skip AFK on: " + formatClock(pauses) + " of pauses skipped" : "Skip AFK off: " + formatClock(pauses) + " of pauses play in real time");
 			break;
+		}
 		case Cmd::JumpBack: s.jump(-cfg_.session.jumpMs); break;
 		case Cmd::JumpForward: s.jump(cfg_.session.jumpMs); break;
 		case Cmd::GoToStart: s.goToStart(); break;
@@ -352,6 +388,17 @@ const Chrome& Viewer::chrome(double nowMs) {
 	if (!visible()) {
 		chrome_.clear();
 		return chrome_;
+	}
+	syncExportState();
+	in_.exportTab = ui_.exportTab();
+	if (in_.exportTab) {
+		const ExportView* v = host_.exportView();
+		in_.exportView = v ? *v : ExportView{};
+		in_.exportItems = ui_.exportItems();
+		in_.exportHover = ui_.exportHover();
+		in_.exportPressed = ui_.exportPressed();
+	} else {
+		in_.exportItems.clear();
 	}
 	in_.layout = ui_.layout();
 	in_.mode = mode();

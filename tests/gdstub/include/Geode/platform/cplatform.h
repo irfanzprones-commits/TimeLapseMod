@@ -14,8 +14,10 @@
 #define GEODE_ANDROID(...)
 #define GEODE_ANDROID32(...)
 #define GEODE_ANDROID64(...)
+#ifdef _WIN32  // (the real header defines these for Windows targets only; the stub checks that branch with _WIN32 forced)
 #define GEODE_IS_WINDOWS
 #define GEODE_IS_WINDOWS64
+#endif
 #define GEODE_IS_DESKTOP
 #define GEODE_PLATFORM_NAME "Windows"
 #define GEODE_CALL

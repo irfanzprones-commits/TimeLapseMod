@@ -24,12 +24,36 @@ void ViewerUi::setSettingsButton(bool on) { cfg_.settingsButton = on; }
 
 void ViewerUi::setLive(bool on) { live_ = on; }
 
+void ViewerUi::setExportTab(bool on) {
+	if (on == exportTab_) return;
+	cancelGesture();
+	exportTab_ = on;
+	exportControl_ = exportHover_ = ExportControl::None;
+	if (on && panel_.collapsed()) panel_.setCollapsed(false);
+}
+
+std::vector<ExportItem> ViewerUi::exportItems() const {
+	if (!exportTab_) return {};
+	const Layout& L = layout();
+	if (!L.visible(Widget::Content)) return {};
+	return computeExportTab(L.rect(Widget::Content), exportSupported_, exportRunning_);
+}
+
 const Layout& ViewerUi::layout() const {
-	const Rect f = panel_.frame();
-	const LayoutOptions opt{panel_.mode(), panel_.collapsed(), cfg_.windowButton, live_, cfg_.exportButton, cfg_.skipAfkButton, cfg_.settingsButton};
+	Rect f = panel_.frame();
+	// a floating window too small for the tab is drawn bigger while the tab is shown, its top edge where it was, kept on screen
+	if (exportTab_ && panel_.mode() == Mode::Pip && !f.isEmpty()) {
+		const Size screen = panel_.screen();
+		const double w = (std::min)((std::max)(f.width(), kExportDesignW + 2.0 * kExportPad), screen.w);
+		const double h = (std::min)((std::max)(f.height(), kExportDesignH + 2.0 * kExportPad + cfg_.panel.titleH), screen.h);
+		const double x0 = (std::min)((std::max)(f.center().x - w * 0.5, 0.0), screen.w - w);
+		const double y1 = (std::max)((std::min)(f.y1, screen.h), h);
+		f = Rect{x0, y1 - h, x0 + w, y1};
+	}
+	const LayoutOptions opt{panel_.mode(), panel_.collapsed(), cfg_.windowButton, live_, cfg_.exportButton, cfg_.skipAfkButton, cfg_.settingsButton, exportTab_};
 	if (!layoutValid_ || !(f == layoutFrame_) || opt.mode != layoutOpt_.mode || opt.collapsed != layoutOpt_.collapsed ||
 		opt.windowButton != layoutOpt_.windowButton || opt.live != layoutOpt_.live || opt.exportButton != layoutOpt_.exportButton ||
-		opt.skipAfkButton != layoutOpt_.skipAfkButton || opt.settingsButton != layoutOpt_.settingsButton) {
+		opt.skipAfkButton != layoutOpt_.skipAfkButton || opt.settingsButton != layoutOpt_.settingsButton || opt.exportTab != layoutOpt_.exportTab) {
 		layout_ = computeLayout(f, cfg_.panel, opt);
 		layoutFrame_ = f;
 		layoutOpt_ = opt;
@@ -43,6 +67,7 @@ bool ViewerUi::isButton(Widget w) {
 		case Widget::Collapse: case Widget::Fullscreen: case Widget::Window: case Widget::Close:
 		case Widget::Play: case Widget::Slower: case Widget::Speed: case Widget::Faster: case Widget::Fit: case Widget::Live:
 		case Widget::Camera: case Widget::Bookmark: case Widget::Reload: case Widget::Export: case Widget::SkipAfk: case Widget::Settings:
+		case Widget::TabViewer: case Widget::TabExport:
 			return true;
 		default: return false;
 	}
@@ -63,7 +88,9 @@ Cmd ViewerUi::commandOf(Widget w) {
 		case Widget::Camera: return Cmd::CameraNext;
 		case Widget::Bookmark: return Cmd::AddBookmark;
 		case Widget::Reload: return Cmd::Reload;
-		case Widget::Export: return Cmd::ExportVideo;
+		case Widget::Export:
+		case Widget::TabExport: return Cmd::ExportVideo;
+		case Widget::TabViewer: return Cmd::ShowReplay;
 		case Widget::SkipAfk: return Cmd::ToggleSkipAfk;
 		case Widget::Settings: return Cmd::OpenSettings;
 		default: return Cmd::TogglePlay;  // not reached: callers check isButton
@@ -104,6 +131,7 @@ double ViewerUi::scrubberX() const {
 }
 
 void ViewerUi::hoverAt(Vec2 p) {
+	exportHover_ = ExportControl::None;
 	if (foreignPrimary_ || foreignOther_ > 0) {  // the game is dragging something: nothing under the pointer is the panel's to light up
 		onPanel_ = false;
 		hover_ = Widget::None;
@@ -114,6 +142,7 @@ void ViewerUi::hoverAt(Vec2 p) {
 	onPanel_ = h.inside;
 	hover_ = h.inside ? h.widget : Widget::None;
 	hoverGrip_ = h.inside ? h.grip : Grip::None;
+	if (exportTab_ && hover_ == Widget::Content) exportHover_ = hitExport(exportItems(), p);
 }
 
 void ViewerUi::beginPanelGesture() {
@@ -132,6 +161,7 @@ void ViewerUi::cancelGesture() {
 	gesture_ = Gesture::None;
 	widget_ = Widget::None;
 	grip_ = Grip::None;
+	exportControl_ = ExportControl::None;
 	pressedInside_ = false;
 	moved_ = false;
 }
@@ -187,6 +217,14 @@ bool ViewerUi::pointerDown(Vec2 p, double) {
 			emit(Cmd::ScrubTo, scrubFraction_);
 			break;
 		case Widget::Content:
+			if (exportTab_) {  // the tab's controls; its empty places take the press and do nothing
+				exportControl_ = hitExport(exportItems(), p);
+				if (exportControl_ != ExportControl::None) {
+					gesture_ = Gesture::Export;
+					pressedInside_ = true;
+				}
+				break;
+			}
 			gesture_ = Gesture::Pan;
 			break;
 		default:
@@ -226,6 +264,10 @@ bool ViewerUi::pointerMove(Vec2 p, double) {
 		case Gesture::Scrub:
 			scrubFraction_ = fractionAt(p);
 			emit(Cmd::ScrubTo, scrubFraction_);
+			return true;
+		case Gesture::Export:
+			pressedInside_ = hitExport(exportItems(), p) == exportControl_;
+			exportHover_ = pressedInside_ ? exportControl_ : ExportControl::None;
 			return true;
 		case Gesture::Pan:
 			if (!moved_) {
@@ -278,6 +320,10 @@ bool ViewerUi::pointerUp(Vec2 p, double nowMs) {
 			scrubFraction_ = fractionAt(p);
 			emit(Cmd::ScrubEnd, scrubFraction_);
 			break;
+		case Gesture::Export:
+			if (hitExport(exportItems(), p) == exportControl_) emit(Cmd::ExportPress, static_cast<double>(static_cast<int>(exportControl_)));
+			exportControl_ = ExportControl::None;
+			break;
 		case Gesture::Pan: break;
 	}
 	widget_ = Widget::None;
@@ -291,7 +337,7 @@ bool ViewerUi::scroll(Vec2 p, double notches) {
 	pointer_ = p;
 	const Hit h = hitTest(layout(), p);
 	if (!h.inside) return false;
-	if (h.widget == Widget::Content && std::isfinite(notches) && notches != 0.0) {
+	if (h.widget == Widget::Content && !exportTab_ && std::isfinite(notches) && notches != 0.0) {
 		const double n = (std::min)((std::max)(notches, -cfg_.maxNotchesPerEvent), cfg_.maxNotchesPerEvent);
 		emit(Cmd::Zoom, std::pow(cfg_.zoomPerNotch, n), p);
 	}

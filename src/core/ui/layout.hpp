@@ -30,6 +30,7 @@ enum class Widget : std::uint8_t {
 	Play, Slower, Speed, Faster, Fit, Live,
 	Camera, Bookmark, Reload, Export,
 	SkipAfk, Settings,
+	TabViewer, TabExport,  // in the title bar: the replay, or the FFmpeg / Export tab
 	Scrubber,
 	Content,
 	Count
@@ -44,6 +45,7 @@ struct LayoutOptions {
 	bool exportButton = false;  // the viewer can export a video
 	bool skipAfkButton = false; // the viewer can skip the stretches without edits (AFK)
 	bool settingsButton = false;  // the viewer can open the mod's settings
+	bool exportTab = false;       // the FFmpeg / Export tab is shown instead of the replay (needs exportButton)
 };
 
 struct Layout {

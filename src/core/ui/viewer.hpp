@@ -29,7 +29,10 @@ public:
 	virtual ~IViewerHost() = default;
 	virtual void addBookmark() = 0;           // mark "now" in the recording being made
 	virtual void reload() = 0;                // open the recording again (everything recorded so far)
-	virtual void exportVideo() {}             // open the video export (only offered when the viewer config asks for the button)
+	// ---- the FFmpeg / Export tab (only offered when the viewer config asks for the export button)
+	virtual const ExportView* exportView() { return nullptr; }  // what the tab shows; read while the tab is open
+	virtual void exportTabChanged(bool /*open*/) {}             // the tab was opened / closed
+	virtual void exportPress(ExportControl /*control*/) {}      // an enabled control of the tab was pressed
 	virtual void skipAfkChanged(bool /*on*/) {}  // the Skip AFK button was pressed: now on / off (the host keeps the choice)
 	virtual void openSettings() {}            // open the mod's settings window (only offered when the viewer config asks for the button)
 	virtual void requestWindow(bool on) = 0;  // put the viewer into a window of its own / back; on success the host calls setMode()
@@ -75,6 +78,8 @@ public:
 
 	// ---- what the panel says
 	void setTitle(std::string title) { in_.title = std::move(title); }
+	void setExportTab(bool on);  // show the FFmpeg / Export tab, or the replay again
+	bool exportTab() const { return ui_.exportTab(); }
 	void setRecStatus(const RecStatus& s) { rec_ = s; }
 	void setCanBookmark(bool on) { in_.canBookmark = on; }
 
@@ -136,6 +141,7 @@ private:
 	Mode lastMode_;
 	RecStatus rec_;
 	ChromeInput in_;
+	void syncExportState();  // which controls the tab has right now
 	Chrome chrome_;
 	ScrubberModel scrubber_;
 	ScrubberStamp scrubberStamp_;

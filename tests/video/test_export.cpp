@@ -138,7 +138,8 @@ TEST(the_download_is_used_only_when_it_matches_its_checksum) {
 	if (!have("curl") || !have("tar") || !have("sha256sum")) return;
 	const fs::path dir = scratch("download"), served = dir / "served";
 	fs::create_directories(served / "pack" / "bin");
-	std::ofstream(served / "pack" / "bin" / "ffmpeg.exe") << "a program";
+	std::ofstream(served / "pack" / "bin" / "ffmpeg.exe") << "#!/bin/sh\necho ffmpeg version test\n";  // it has to run
+	fs::permissions(served / "pack" / "bin" / "ffmpeg.exe", fs::perms::owner_all);
 	const std::string make = "cd '" + served.string() + "' && tar -cf f.zip pack && sha256sum f.zip > f.zip.sha256";
 	CHECK(std::system(make.c_str()) == 0);
 	DownloadSpec spec;
@@ -216,4 +217,107 @@ TEST(a_failing_or_cancelled_encoder_says_so_and_never_hangs) {
 	for (int i = 0; i < 2; ++i) cancelled->push(std::vector<std::uint8_t>(640 * 480 * 4, 0));
 	cancelled->cancel();
 	CHECK(waitFor([&] { return cancelled->poll() == Encoder::State::Failed; }));
+}
+
+namespace {
+fs::path script(const fs::path& at, const std::string& body) {
+	fs::create_directories(at.parent_path());
+	std::ofstream(at) << "#!/bin/sh\n" << body << "\n";
+	fs::permissions(at, fs::perms::owner_all);
+	return at;
+}
+}
+
+TEST(a_path_copied_from_explorer_and_a_folder_both_find_ffmpeg) {
+	CHECK_EQ(cleanToolPath("  \"C:\\tools\\ffmpeg.exe\"  "), std::string("C:\\tools\\ffmpeg.exe"));
+	CHECK_EQ(cleanToolPath("C:\\a b\\ffmpeg.exe\r\n"), std::string("C:\\a b\\ffmpeg.exe"));
+	const fs::path dir = scratch("resolve");
+	const fs::path exe = script(dir / "ffmpeg-7" / "bin" / "ffmpeg.exe", "echo ffmpeg version x");
+	CHECK(resolveToolPath(dir / "ffmpeg-7", "ffmpeg.exe") == exe);
+	CHECK(resolveToolPath(dir / "ffmpeg-7" / "bin", "ffmpeg.exe") == exe);
+	CHECK(resolveToolPath(exe, "ffmpeg.exe") == exe);
+	CHECK(resolveToolPath(dir / "nothing", "ffmpeg.exe").empty());
+}
+
+TEST(only_an_ffmpeg_that_answers_version_counts) {
+	const fs::path dir = scratch("check"), log = dir / "check.log";
+	const ToolCheck good = checkFfmpeg(script(dir / "good", "echo 'ffmpeg version 7.1 built'"), log);
+	CHECK(good.ok);
+	CHECK(good.version.rfind("ffmpeg version 7.1", 0) == 0);
+	const ToolCheck failing = checkFfmpeg(script(dir / "failing", "echo boom; exit 3"), log);
+	CHECK(!failing.ok);
+	CHECK(failing.error.find("3") != std::string::npos);
+	CHECK(!checkFfmpeg(script(dir / "other", "echo hello"), log).ok);
+	CHECK(!checkFfmpeg(script(dir / "slow", "exec sleep 30"), log, 0.3).ok);
+	CHECK(!checkFfmpeg(dir / "missing", log).ok);
+}
+
+TEST(the_search_skips_a_broken_ffmpeg_and_a_wrong_custom_one_is_reported_not_replaced) {
+	const fs::path dir = scratch("locate");
+	const fs::path broken = script(dir / "a" / "ffmpeg.exe", "exit 1");
+	const fs::path good = script(dir / "b" / "ffmpeg.exe", "echo ffmpeg version 6");
+	LocateSpec spec;
+	spec.logFile = dir / "locate.log";
+	spec.places = {{dir / "none" / "ffmpeg.exe", "nowhere"}, {broken, "the mod's folder"}, {good, "PATH"}};
+	const Located found = locateFfmpeg(spec);
+	CHECK(found.path == good);
+	CHECK_EQ(found.where, std::string("PATH"));
+	CHECK_EQ(found.tried, 2);
+	spec.custom = dir / "typo" / "ffmpeg.exe";
+	const Located wrong = locateFfmpeg(spec);
+	CHECK(wrong.path.empty());
+	CHECK(wrong.problem.find("typo") != std::string::npos);
+	spec.custom = broken;
+	CHECK(locateFfmpeg(spec).path.empty());
+	CHECK(locateFfmpeg(spec).problem.find("does not run") != std::string::npos);
+	spec.custom = dir / "b";  // a folder
+	CHECK(locateFfmpeg(spec).path == good);
+	Locator async(spec);
+	CHECK(waitFor([&] { return async.finished(); }));
+	CHECK(async.result().path == good);
+	if (have("ffmpeg")) {  // and the real one on this machine
+		LocateSpec real;
+		real.logFile = dir / "real.log";
+		for (const fs::path& d : searchPathDirs()) real.places.push_back({d / "ffmpeg", "PATH"});
+		const Located r = locateFfmpeg(real);
+		CHECK(!r.path.empty());
+		CHECK(r.version.rfind("ffmpeg version", 0) == 0);
+	}
+}
+
+TEST(a_download_whose_program_does_not_run_fails_and_says_so) {
+	if (!have("curl") || !have("tar") || !have("sha256sum")) return;
+	const fs::path dir = scratch("download-broken"), served = dir / "served";
+	script(served / "pack" / "bin" / "ffmpeg.exe", "exit 9");
+	const std::string make = "cd '" + served.string() + "' && tar -cf f.zip pack && sha256sum f.zip > f.zip.sha256";
+	CHECK(std::system(make.c_str()) == 0);
+	DownloadSpec spec;
+	spec.url = "file://" + (served / "f.zip").string();
+	spec.installDir = dir / "installed \xc3\xbc";  // a folder name outside plain ASCII
+	spec.tools = systemTools();
+	spec.allowFileUrls = true;
+	Download d(spec);
+	CHECK(waitFor([&] { return d.finished(); }));
+	CHECK(!d.ok());
+	CHECK(d.message().find("does not run") != std::string::npos);
+	CHECK(!fs::exists(d.result()));
+}
+
+TEST(the_windows_install_folders_cover_the_common_installers) {
+	const EnvFn env = [](const char* name) -> std::string {
+		const std::string n = name;
+		if (n == "SystemDrive") return "C:";
+		if (n == "ProgramFiles") return "C:/Program Files";
+		if (n == "LOCALAPPDATA") return "C:/Users/a/AppData/Local";
+		if (n == "ProgramData") return "C:/ProgramData";
+		if (n == "USERPROFILE") return "C:/Users/a";
+		return "";
+	};
+	const std::vector<fs::path> dirs = windowsFfmpegDirs(env);
+	for (const char* want : {"C:/ffmpeg/bin", "C:/Program Files/ffmpeg/bin", "C:/Users/a/AppData/Local/Microsoft/WinGet/Links",
+			"C:/ProgramData/chocolatey/bin", "C:/Users/a/scoop/shims"}) {
+		bool found = false;
+		for (const fs::path& d : dirs) found = found || d == fs::path(want);
+		CHECK(found);
+	}
 }

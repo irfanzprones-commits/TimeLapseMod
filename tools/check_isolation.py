@@ -59,8 +59,8 @@ TEMPLATE_FORBIDDEN_CALLS = [r'\baddChild\s*\(', r'\baddObject\s*\(', r'\bcreateO
 #    includes neither the editor model nor the hook headers, and does not use the recorder side except what the viewer uses.
 EXPORT_GLUE = ['src/gd/export_host.hpp', 'src/gd/export_host.cpp', 'src/gd/export_runner.hpp', 'src/gd/export_runner.cpp',
                'src/gd/open_job.hpp', 'src/gd/open_job.cpp']
-# 9. The export windows (src/gd/export_popup.*) are made of the game's own popup parts and nothing of the editor.
-EXPORT_UI_GLUE = ['src/gd/export_popup.hpp', 'src/gd/export_popup.cpp']
+# 9. The Export tab's game side (src/gd/export_panel.*) uses the game's own popup parts and nothing of the editor.
+EXPORT_UI_GLUE = ['src/gd/export_panel.hpp', 'src/gd/export_panel.cpp']
 EXPORT_UI_CLASSES = {'FLAlertLayer', 'ButtonSprite', 'CCMenuItemSpriteExtra'}
 # 10. Picking an area (src/gd/area_select.*) is the one place that looks at the editor: it reads where the editor's object layer is, to turn a
 #     screen point into a level point. Only these editor names, and no other member of a game class is read or written.
@@ -275,7 +275,7 @@ def main():
         print(f'checked {checked} files against {len(watch)} game classes from {os.path.basename(args.bro)}')
     print('RESULT: the replay glue names no game class, installs no hook, does not use the recorder side, and the layer never reaches into the scene graph; '
           'the object book names only ' + ', '.join(sorted(TEMPLATE_CLASSES)) + ' and adds nothing to any layer; the export glue names no game class; '
-          'the export windows name only ' + ', '.join(sorted(EXPORT_UI_CLASSES)) + '; the area picker reads only ' + ', '.join(sorted(PICK_MEMBERS)) + '; '
+          'the export tab names only ' + ', '.join(sorted(EXPORT_UI_CLASSES)) + '; the area picker reads only ' + ', '.join(sorted(PICK_MEMBERS)) + '; '
           'the viewer glue names no game class, installs no hook, uses only the four viewer functions of the recorder host and never looks at the scene\'s other children; '
           'the ground probe reads only ' + ', '.join(sorted(GROUND_MEMBERS)) + ' and changes nothing; the popup probe names only ' + ', '.join(sorted(POPUP_CLASSES)) + ' and changes nothing; the custom song guard hooks only CustomSongLayer; '
           'src/core/view includes no game or cocos2d header')

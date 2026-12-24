@@ -80,8 +80,9 @@ builds two synthetic 50,000-object recordings off the main thread, puts a replay
 (about a minute): `[LTL][P5]` lines in the Geode log and `p5_selftest.csv` in the mod's save folder. The first scenario is the
 editor alone, for comparison. How to read it: `docs/replay-layer.md` section 8. The setting switches itself off when the test starts.
 
-**The viewer (Phase 6)**: press **Alt+T** in the editor to show or hide it (all hotkeys are rebindable in the mod's settings; there is
-no button in the editor yet). What to look at first, in order, is part 3 of `docs/phase6-report.md`; how it works is
+**The viewer (Phase 6)**: press **Alt+T** in the editor, or the time lapse button in its pause menu, to show or hide it (all hotkeys are
+rebindable in the mod's settings). Its title bar has two tabs, **Viewer** and **FFmpeg / Export** (`src/core/ui/export_tab.*`,
+`src/gd/export_panel.*`). What to look at first, in order, is part 3 of `docs/phase6-report.md`; how it works is
 `docs/viewer.md`. The setting **"Separate window (experimental)"** (off) adds the window button; expect trouble there first.
 
 **The live view, loop and settings (Phase 7)**: showing the viewer while you edit opens it on the recording as it is being written:

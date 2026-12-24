@@ -41,6 +41,9 @@ enum class Cmd : std::uint8_t {
 	ExportVideo,
 	OpenSettings,    // the mod's settings window
 	ToggleSkipAfk,   // play the stretches without edits (AFK) in a moment / at their real length
+	// ---- the tabs (ExportVideo shows the FFmpeg / Export tab)
+	ShowReplay,      // back to the replay
+	ExportPress,     // a control of the export tab: value = the ExportControl
 };
 
 struct Command {

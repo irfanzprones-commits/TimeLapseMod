@@ -1,9 +1,11 @@
 {
 	"geode": "6.1.0",
 	"gd": {
-		"win": "2.2091"
+		"win": "2.2091",
+		"android": "2.2091",
+		"ios": "2.2091"
 	},
-	"version": "v0.0.3-alpha",
+	"version": "v0.0.4-alpha",
 	"id": "irfannazril.level-timelapse",
 	"name": "Level Timelapse",
 	"developer": "Irfannazril@AI",
@@ -12,6 +14,12 @@
 		"editor",
 		"utility"
 	],
+	"dependencies": {
+		"geode.node-ids": ">=1.23.0"
+	},
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
 	"settings": {
 		"section-recording": {
 			"type": "title",
@@ -107,7 +115,7 @@
 		},
 		"separate-window": {
 			"name": "Separate window (experimental)",
-			"description": "Adds a window button to the viewer's title bar that moves the viewer into a window of its own, for a second monitor. EXPERIMENTAL: the viewer is drawn off screen, copied back from the graphics card and shown in a plain Windows window. Clicking its controls does not take the focus from the editor. Moving or resizing the window by its title bar pauses the game until you let go (Windows does that for any window of the game). If anything goes wrong the window closes and the viewer goes back into the editor.",
+			"description": "Adds a window button to the viewer's title bar that moves the viewer into a window of its own, for a second monitor. EXPERIMENTAL: the viewer is drawn off screen, copied back from the graphics card and shown in a plain Windows window. Clicking its controls does not take the focus from the editor. Moving or resizing the window by its title bar pauses the game until you let go (Windows does that for any window of the game). If anything goes wrong the window closes and the viewer goes back into the editor. Windows only.",
 			"type": "bool",
 			"default": false
 		},
@@ -443,7 +451,7 @@
 		},
 		"ffmpeg-path": {
 			"name": "FFmpeg program",
-			"description": "Your own ffmpeg.exe. Leave empty to use the downloaded one, or one found on PATH.",
+			"description": "Your own ffmpeg.exe, or the folder it is in. Leave empty to use the downloaded one, or one found on PATH or in the usual install folders. The Export tab can set it too. Windows only.",
 			"type": "file",
 			"default": ""
 		},

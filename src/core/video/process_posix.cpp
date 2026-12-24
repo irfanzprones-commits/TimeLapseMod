@@ -25,6 +25,7 @@ std::unique_ptr<Process> Process::start(const ProcessSpec& spec, std::string& er
 	for (std::string& a : args) argv.push_back(a.data());
 	argv.push_back(nullptr);
 	const std::string log = spec.logFile.empty() ? "/dev/null" : spec.logFile.string();
+	const std::string cwd = spec.workingDir.string();
 	const pid_t pid = fork();
 	if (pid == 0) {
 		dup2(fds[0], 0);
@@ -33,6 +34,7 @@ std::unique_ptr<Process> Process::start(const ProcessSpec& spec, std::string& er
 		dup2(out, 2);
 		close(fds[0]);
 		close(fds[1]);
+		if (!cwd.empty() && chdir(cwd.c_str()) != 0) _exit(126);
 		execvp(argv[0], argv.data());
 		_exit(127);
 	}

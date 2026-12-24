@@ -15,6 +15,8 @@ constexpr double kLiveW = 34.0;    // the dot and "LIVE" in the small font
 constexpr double kSkipAfkW = 22.0; // "afk" in the small font
 constexpr double kRecFullW = 46.0;
 constexpr double kRecDotW = 12.0;
+constexpr double kTabViewerW = 34.0;  // "Viewer" in the small font
+constexpr double kTabExportW = 62.0;  // "FFmpeg / Export"
 constexpr double kTrackPad = 4.0;  // horizontal inset of the time line's bar inside its rectangle
 constexpr double kTrackVPad = 3.0;
 
@@ -48,7 +50,7 @@ Layout computeLayout(const Rect& f, const PanelConfig& cfg, const LayoutOptions&
 	if (f.isEmpty() || opt.mode == Mode::Hidden) return L;
 	L.frame = f;
 	L.collapsed = opt.collapsed && opt.mode == Mode::Pip;
-	L.resizable = opt.mode == Mode::Pip && !L.collapsed;
+	L.resizable = opt.mode == Mode::Pip && !L.collapsed && !opt.exportTab;
 
 	const double th = (std::min)(cfg.titleH, f.height());
 	const Rect title{f.x0, f.y1 - th, f.x1, f.y1};
@@ -58,7 +60,7 @@ Layout computeLayout(const Rect& f, const PanelConfig& cfg, const LayoutOptions&
 	const double bh = (std::max)(0.0, th - 2.0);
 	const double by0 = title.y0 + 1.0;
 	double right = f.x1 - kPad;
-	const double left = f.x0 + kPad;
+	double left = f.x0 + kPad;
 	auto fromRight = [&](Widget w, double width) {
 		if (right - width < left) return;
 		set(L, w, {right - width, by0, right, by0 + bh});
@@ -75,10 +77,21 @@ Layout computeLayout(const Rect& f, const PanelConfig& cfg, const LayoutOptions&
 		case Mode::Window: if (opt.windowButton) fromRight(Widget::Window, bh); break;  // puts the viewer back into the game
 		case Mode::Hidden: break;
 	}
+	// the two tabs on the left of the title bar, when there is room for them beside the window buttons
+	if (opt.exportButton && right - left >= kTabViewerW + kTabExportW + kGap + kRecDotW) {
+		set(L, Widget::TabViewer, {left, by0, left + kTabViewerW, by0 + bh});
+		left += kTabViewerW + kGap;
+		set(L, Widget::TabExport, {left, by0, left + kTabExportW, by0 + bh});
+		left += kTabExportW + kGap;
+	}
 	L.recCompact = (right - left) < 90.0;
 	fromRight(Widget::Rec, L.recCompact ? kRecDotW : kRecFullW);
 	L.titleText = right - left >= 8.0 ? Rect{left, title.y0, right, title.y1} : Rect::nothing();
 	if (L.collapsed) return L;
+	if (opt.exportTab) {  // the whole body is the tab: no time line, no transport buttons
+		set(L, Widget::Content, {f.x0, f.y0, f.x1, title.y0});
+		return L;
+	}
 
 	// ---- picture, time line, controls
 	const double ch = cfg.controlsH, sh = cfg.scrubberH;
@@ -151,7 +164,7 @@ Hit hitTest(const Layout& L, Vec2 p) {
 			}
 		}
 	}
-	static const Widget order[] = {Widget::Close, Widget::Window, Widget::Fullscreen, Widget::Collapse, Widget::Rec, Widget::Play, Widget::Slower,
+	static const Widget order[] = {Widget::Close, Widget::Window, Widget::Fullscreen, Widget::Collapse, Widget::TabViewer, Widget::TabExport, Widget::Rec, Widget::Play, Widget::Slower,
 		Widget::Speed, Widget::Faster, Widget::Fit, Widget::Live, Widget::SkipAfk, Widget::Settings, Widget::Camera, Widget::Bookmark, Widget::Reload, Widget::Export, Widget::Scrubber, Widget::Content,
 		Widget::Title};
 	for (const Widget w : order) {

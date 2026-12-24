@@ -47,7 +47,9 @@ std::unique_ptr<Process> Process::start(const ProcessSpec& spec, std::string& er
 	si.hStdOutput = log;
 	si.hStdError = log;
 	PROCESS_INFORMATION pi{};
-	const BOOL ok = CreateProcessW(spec.program.wstring().c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+	const std::wstring cwd = spec.workingDir.wstring();
+	const BOOL ok = CreateProcessW(spec.program.wstring().c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+		cwd.empty() ? nullptr : cwd.c_str(), &si, &pi);
 	const DWORD code = ok ? 0 : GetLastError();
 	CloseHandle(readEnd);
 	if (log != INVALID_HANDLE_VALUE) CloseHandle(log);

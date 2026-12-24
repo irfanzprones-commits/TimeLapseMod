@@ -204,7 +204,8 @@ class GlueMethods(list):
     members = []
 
 # Hooks that are not recorder hooks (no row in the table, no scope): they are only checked against the bindings.
-SAFETY_HOOK_FILES = {'song_layer_guard.cpp'}
+# hooks that are not recorder rows: a safety fix, and the pause-menu button (UI only)
+SAFETY_HOOK_FILES = {'song_layer_guard.cpp', 'editor_button.cpp'}
 
 def check_safety_hook(classes, g, rep):
     problems = []
@@ -224,7 +225,7 @@ def check_safety_hook(classes, g, rep):
         for p in problems:
             rep.bad(f'{g.tag()}({", ".join(g.params)}): {p}')
     else:
-        rep.good(f'{g.tag()}({", ".join(g.params)}) -> {g.ret}   safety hook (not a recorder row)')
+        rep.good(f'{g.tag()}({", ".join(g.params)}) -> {g.ret}   safety / UI hook (not a recorder row)')
 
 def check_glue(classes, rows, methods, rep):
     print('-- glue: src/gd/*.cpp ($modify classes)')

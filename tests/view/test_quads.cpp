@@ -105,7 +105,7 @@ TEST(the_ground_is_one_row_of_tiles_hanging_from_the_floor_line) {
 	}
 	// the row does not depend on how deep the view goes
 	std::vector<RenderQuad> shallow;
-	appendGround(Rect{0, 0, 512, 400}, kGroundY, 128, 256, {9, 9, 9}, shallow);
+	appendGround(Rect{0, -30, 512, 400}, kGroundY, 128, 256, {9, 9, 9}, shallow);
 	CHECK(shallow.size() == ground.size());
 	// zoomed far out the tile count stays bounded
 	std::vector<RenderQuad> wide;
@@ -113,9 +113,17 @@ TEST(the_ground_is_one_row_of_tiles_hanging_from_the_floor_line) {
 	CHECK(wide.size() <= 600);
 }
 
+TEST(a_block_saved_on_the_floor_stands_on_the_drawn_floor_line) {
+	// recordings keep level data heights: a block standing on the floor is saved at y = 15, so its bottom edge is 0
+	CHECK(near(static_cast<float>(kGroundY), 15.0f - 15.0f));
+	// the editor's object layer shows that same block at y = 105, on a floor at 90: both convert back to level data heights
+	CHECK(near(static_cast<float>(levelYFromEditorY(105.0)), 15.0f));
+	CHECK(near(static_cast<float>(levelYFromEditorY(kEditorFloorOffset)), static_cast<float>(kGroundY)));
+}
+
 TEST(the_ground_hangs_from_the_floor_height_it_is_given) {
 	std::vector<RenderQuad> ground;
-	appendGround(Rect{0, -100, 256, 300}, 60.0, 128, 64, {1, 1, 1}, ground);  // an editor whose floor is at 60, not 90
+	appendGround(Rect{0, -100, 256, 300}, 60.0, 128, 64, {1, 1, 1}, ground);  // any floor height works, not only 0
 	REQUIRE(!ground.empty());
 	for (const RenderQuad& q : ground) {
 		CHECK(near(q.tl.y, 60.0f));

@@ -111,6 +111,7 @@ typedef struct tagBITMAPINFO { BITMAPINFOHEADER bmiHeader; RGBQUAD bmiColors[1];
 #define SW_SHOWNOACTIVATE 4
 #define CS_VREDRAW 0x0001
 #define CS_HREDRAW 0x0002
+#define MAKEINTRESOURCEW(i) ((wchar_t*)(unsigned long long)(unsigned short)(i))
 #define IDC_ARROW ((const wchar_t*)(unsigned long long)32512)
 #define PM_REMOVE 0x0001
 #define GWLP_USERDATA (-21)

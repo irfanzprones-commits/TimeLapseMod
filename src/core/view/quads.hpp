@@ -101,10 +101,10 @@ RenderQuad solidQuad(float x, float y, float w, float h, float rotation, Rgb col
 // The editor's grid over the visible part of the level: one line per block (coarser when blocks get tiny), one point wide.
 void appendGrid(const Rect& visible, double zoom, std::vector<RenderQuad>& out);
 
-// Where the ground is: a block saved at y = 105 stands on it (recorded heights are the game world's).
-inline constexpr double kGroundY = 90.0;
+// Where the floor line is, in the heights a recording keeps (see geometry.hpp): a block saved at y = 15 stands on it.
+inline constexpr double kGroundY = 0.0;
 
-// The ground: ONE row of textured tiles hanging from the floor line (level height `floorY`, kGroundY unless the editor says otherwise),
+// The ground: ONE row of textured tiles hanging from the floor line (level height `floorY`, the viewer always passes kGroundY),
 // each `tileW` wide and `tileH` tall, side by side. That is what the game's own ground is: a single row of its texture, not a pile of
 // them - the picture of the texture already has the ground's gradient in it. Empty when the floor line is below the view.
 void appendGround(const Rect& visible, double floorY, float tileW, float tileH, Rgb color, std::vector<RenderQuad>& out);

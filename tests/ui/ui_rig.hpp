@@ -17,7 +17,10 @@ using namespace ltl;
 // (the real host calls back into the viewer from inside some of these).
 struct FakeHost : ui::IViewerHost {
 	int bookmarks = 0, reloads = 0, windowOn = 0, windowOff = 0, states = 0, places = 0;
-	int exports = 0, settingsOpened = 0;
+	int settingsOpened = 0;
+	ui::ExportView exportState;                  // what the fake export tab shows
+	std::vector<bool> exportTabs;                // every opening / closing of the tab
+	std::vector<ui::ExportControl> exportPresses;
 	std::vector<bool> skipAfk;  // every Skip AFK press, as the state it left
 	std::vector<std::string> log;
 	std::vector<std::string> notices;
@@ -35,7 +38,9 @@ struct FakeHost : ui::IViewerHost {
 		log.push_back("state");
 		if (onState) onState();
 	}
-	void exportVideo() override { ++exports; }
+	const ui::ExportView* exportView() override { return &exportState; }
+	void exportTabChanged(bool open) override { exportTabs.push_back(open); }
+	void exportPress(ui::ExportControl c) override { exportPresses.push_back(c); }
 	void openSettings() override { ++settingsOpened; }
 	void skipAfkChanged(bool on) override { skipAfk.push_back(on); }
 	void placeSettled() override { ++places; log.push_back("place"); }

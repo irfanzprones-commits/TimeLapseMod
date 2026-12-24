@@ -50,6 +50,7 @@
 #include "core/ui/reopen_policy.hpp"
 #include "core/ui/viewer.hpp"
 #include "core/ui/window_math.hpp"
+#include "gd/export_panel.hpp"
 #include "gd/chrome_node.hpp"
 #include "gd/replay_layer.hpp"
 #include "gd/viewer_window.hpp"
@@ -62,6 +63,10 @@ class ViewerController final : public cocos2d::CCNode {
 public:
 	// The controller of the editor that is open, or nullptr (none yet, or its scene has stopped running).
 	static ViewerController* current() noexcept;
+	// Touch input (Android and iOS, see gd/touch_input.hpp). touchBegan says whether the viewer takes the touch.
+	bool touchBegan(cocos2d::CCPoint point) noexcept;
+	void touchMoved(cocos2d::CCPoint point) noexcept;
+	void touchEnded(cocos2d::CCPoint point) noexcept;
 	// Creates the controller in the scene `anchor` (a node of the editor) lives in; later calls return the same one. nullptr when that
 	// scene is not running (yet) or the controller could not be built: the caller may try again later. Call from a deferred call, not
 	// from inside onEnter / onExit.
@@ -94,7 +99,9 @@ private:
 		explicit Bridge(ViewerController& owner) : m_(owner) {}
 		void addBookmark() override { m_.hostAddBookmark(); }
 		void reload() override { m_.hostReload(); }
-		void exportVideo() override { m_.hostExportVideo(); }
+		const ltl::ui::ExportView* exportView() override { return m_.hostExportView(); }
+		void exportTabChanged(bool open) override { m_.hostExportTab(open); }
+		void exportPress(ltl::ui::ExportControl control) override { m_.hostExportPress(control); }
 		void openSettings() override { m_.hostOpenSettings(); }
 		void skipAfkChanged(bool on) override { m_.hostSkipAfkChanged(on); }
 		void requestWindow(bool on) override { m_.hostRequestWindow(on); }
@@ -115,7 +122,10 @@ private:
 
 	void hostAddBookmark();
 	void hostReload();
-	void hostExportVideo();
+	// ---- the FFmpeg / Export tab (ExportPanel is made when the tab is first opened)
+	const ltl::ui::ExportView* hostExportView();
+	void hostExportTab(bool open);
+	void hostExportPress(ltl::ui::ExportControl control);
 	void hostOpenSettings();
 	void hostSkipAfkChanged(bool on);
 	void pickArea(std::function<void(std::optional<ltl::view::Rect>)> done);  // hides the viewer while the editor is shown for a drag
@@ -157,6 +167,7 @@ private:
 
 	Bridge m_bridge{*this};           // before m_viewer: the viewer is built around it
 	std::unique_ptr<ltl::ui::Viewer> m_viewer;
+	std::unique_ptr<ExportPanel> m_export;
 	ChromeNode* m_chrome = nullptr;   // children are owned by the node tree
 	ReplayLayer* m_layer = nullptr;
 

@@ -55,7 +55,7 @@ ROOT_CLASSES = ['LevelEditorLayer', 'EditorUI', 'EditorPauseLayer', 'GJBaseGameL
 GLUE_UNITS = ['src/gd/hooks_editor.cpp', 'src/gd/editor_lifecycle.cpp', 'src/gd/recorder_host.cpp',
               'src/gd/gd_model.cpp', 'src/gd/replay_layer.cpp', 'src/gd/selftest_p5.cpp',
               'src/gd/chrome_node.cpp', 'src/gd/viewer_controller.cpp', 'src/gd/viewer_input.cpp', 'src/gd/viewer_window.cpp',
-              'src/gd/settings_host.cpp', 'src/gd/object_book.cpp', 'src/gd/open_job.cpp', 'src/gd/export_host.cpp', 'src/gd/export_runner.cpp', 'src/gd/export_popup.cpp', 'src/gd/area_select.cpp', 'src/gd/popup_probe.cpp', 'src/gd/ground_probe.cpp', 'src/gd/song_layer_guard.cpp', 'src/main.cpp']
+              'src/gd/settings_host.cpp', 'src/gd/object_book.cpp', 'src/gd/open_job.cpp', 'src/gd/export_host.cpp', 'src/gd/export_runner.cpp', 'src/gd/export_panel.cpp', 'src/gd/area_select.cpp', 'src/gd/popup_probe.cpp', 'src/gd/ground_probe.cpp', 'src/gd/song_layer_guard.cpp', 'src/main.cpp']
 
 # Glue whose `m_xxx` names are its OWN members, not game fields: they are not looked up in the Broma classes.
 OWN_MEMBER_FILES = {'src/gd/replay_layer.cpp', 'src/gd/replay_layer.hpp', 'src/gd/object_book.hpp', 'src/gd/open_job.cpp', 'src/gd/open_job.hpp', 'src/gd/export_host.cpp', 'src/gd/export_host.hpp', 'src/gd/export_runner.cpp', 'src/gd/export_runner.hpp',  'src/gd/selftest_p5.cpp', 'src/gd/selftest_p5.hpp',

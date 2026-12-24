@@ -32,16 +32,67 @@ std::filesystem::path settingPath(char const* key) {
 
 } // namespace
 
-std::filesystem::path configuredFfmpeg() { return settingPath("ffmpeg-path"); }
+namespace {
+
+std::string utf8Of(std::filesystem::path const& p) {
+	std::u8string const u = p.u8string();
+	return std::string(reinterpret_cast<char const*>(u.data()), u.size());
+}
+
+std::filesystem::path pathOf(std::string const& utf8) {
+	return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+}
+
+// A folder the mod's loader owns, whatever path type it hands out.
+template <class P>
+std::filesystem::path fsPath(P const& p) {
+	if constexpr (std::is_convertible_v<P, std::filesystem::path>) return p;
+	else return toPath(p);
+}
+
+// A choice made in the Export tab stands until the player changes the matching setting (whichever is newer wins).
+std::filesystem::path chosenOver(char const* key, std::filesystem::path const& setting) {
+	std::string const chosen = Mod::get()->getSavedValue<std::string>(std::string(key) + "-chosen", std::string());
+	std::string const over = Mod::get()->getSavedValue<std::string>(std::string(key) + "-chosen-over", std::string());
+	return !chosen.empty() && over == utf8Of(setting) ? pathOf(chosen) : setting;
+}
+
+void choose(char const* key, std::filesystem::path const& value) {
+	Mod::get()->setSavedValue<std::string>(std::string(key) + "-chosen", utf8Of(value));
+	Mod::get()->setSavedValue<std::string>(std::string(key) + "-chosen-over", utf8Of(settingPath(key)));
+}
+
+} // namespace
+
+std::filesystem::path configuredFfmpeg() { return chosenOver("ffmpeg-path", settingPath("ffmpeg-path")); }
+void chooseFfmpeg(std::filesystem::path const& path) { choose("ffmpeg-path", path); }
+void chooseExportFolder(std::filesystem::path const& folder) { choose("export-folder", folder); }
 
 std::filesystem::path ffmpegInstallDir() { return toPath(Mod::get()->getSaveDir() / "ffmpeg"); }
 
-std::filesystem::path findFfmpegNow() {
-	return ltl::video::findFfmpeg(configuredFfmpeg(), ffmpegInstallDir(), ltl::video::searchPathDirs(), "ffmpeg.exe");
+ltl::video::LocateSpec ffmpegLocateSpec() {
+	ltl::video::LocateSpec spec;
+	std::string const chosen = ltl::video::cleanToolPath(utf8Of(configuredFfmpeg()));
+	if (!chosen.empty()) spec.custom = pathOf(chosen);
+	auto const add = [&spec](std::filesystem::path const& dir, char const* where) {
+		if (dir.empty()) return;
+		spec.places.push_back({dir / spec.exeName, where});
+		spec.places.push_back({dir / "bin" / spec.exeName, where});
+	};
+	add(ffmpegInstallDir(), "downloaded by the mod");
+	add(fsPath(Mod::get()->getConfigDir()), "the mod's config folder");
+	add(fsPath(Mod::get()->getConfigDir()) / "ffmpeg", "the mod's config folder");
+	add(fsPath(Mod::get()->getResourcesDir()), "the mod's resources");
+	add(fsPath(geode::dirs::getGameDir()), "the Geometry Dash folder");
+	for (std::filesystem::path const& dir : ltl::video::searchPathDirs()) spec.places.push_back({dir / spec.exeName, "PATH"});
+	for (std::filesystem::path const& dir : ltl::video::windowsFfmpegDirs(ltl::video::environmentUtf8))
+		spec.places.push_back({dir / spec.exeName, "installed on this PC"});
+	spec.logFile = ffmpegInstallDir() / "check.log";
+	return spec;
 }
 
 std::filesystem::path exportFolder() {
-	std::filesystem::path dir = settingPath("export-folder");
+	std::filesystem::path dir = chosenOver("export-folder", settingPath("export-folder"));
 	if (dir.empty()) dir = toPath(Mod::get()->getSaveDir() / "exports");
 	std::error_code ec;
 	std::filesystem::create_directories(dir, ec);

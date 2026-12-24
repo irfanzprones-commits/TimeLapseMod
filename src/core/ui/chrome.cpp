@@ -17,6 +17,8 @@ constexpr Rgba kBtn{54, 60, 84, 255};
 constexpr Rgba kBtnHover{80, 92, 130, 255};
 constexpr Rgba kBtnDown{114, 130, 182, 255};
 constexpr Rgba kBtnOn{58, 104, 190, 255};
+constexpr Rgba kBtnOnHover{76, 124, 212, 255};  // a switched-on button under the pointer still has to look switched on
+constexpr Rgba kBtnOnDown{96, 146, 232, 255};
 constexpr Rgba kBtnOff{36, 40, 54, 255};
 constexpr Rgba kInk{234, 238, 248, 255};
 constexpr Rgba kInkDim{118, 124, 144, 255};
@@ -39,6 +41,12 @@ constexpr Rgba kLoopOn{120, 170, 255, 255};  // the mark under the play button w
 constexpr Rgba kShade{8, 10, 16, 205};
 constexpr Rgba kTipFill{18, 20, 30, 245};
 constexpr Rgba kNone{0, 0, 0, 0};
+// the FFmpeg / Export tab
+constexpr Rgba kTabBack{22, 26, 40, 246};
+constexpr Rgba kGo{52, 148, 72, 255};
+constexpr Rgba kGoHover{68, 178, 92, 255};
+constexpr Rgba kGoDown{92, 204, 116, 255};
+constexpr Rgba kGood{116, 214, 128, 255};
 
 constexpr double kTextW = 0.55;  // an average character is this wide, as a fraction of the text's size
 
@@ -278,12 +286,13 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 		return;
 	}
 	const bool enabled = enabledFor(w, in);
-	const bool active = (w == Widget::Fit && in.transport.fitting) || (w == Widget::SkipAfk && in.transport.skipIdle);
+	const bool active = (w == Widget::Fit && in.transport.fitting) || (w == Widget::SkipAfk && in.transport.skipIdle) ||
+		(w == Widget::TabViewer && !in.exportTab) || (w == Widget::TabExport && in.exportTab);
 	Rgba fill = kBtn;
 	if (!enabled) fill = kBtnOff;
+	else if (active) fill = in.pressed == w ? kBtnOnDown : in.hover == w ? kBtnOnHover : kBtnOn;
 	else if (in.pressed == w) fill = kBtnDown;
 	else if (in.hover == w) fill = kBtnHover;
-	else if (active) fill = kBtnOn;
 	L.push_back(mkRect(r, fill));
 	const Rgba ink = enabled ? kInk : kInkDim;
 	const Rect b = squareIn(r, 0.55);
@@ -293,6 +302,13 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 			else iconPlay(L, b, ink);
 			if (in.transport.loop) L.push_back(mkLine({r.x0 + 4.0, r.y0 + 1.5}, {r.x1 - 4.0, r.y0 + 1.5}, 1.5, kLoopOn));  // the loop is on
 			break;
+		case Widget::TabViewer:
+		case Widget::TabExport: {
+			const bool viewer = w == Widget::TabViewer;
+			L.push_back(mkText(viewer ? "Viewer" : "FFmpeg / Export", shrink(r, 1.0), TextAlign::Center, textSize(r, 6.5), ink));
+			if (active) L.push_back(mkLine({r.x0 + 2.0, r.y0 + 0.75}, {r.x1 - 2.0, r.y0 + 0.75}, 1.5, kLoopOn));  // the open tab
+			break;
+		}
 		case Widget::Slower: iconSkip(L, b, ink, false); break;
 		case Widget::Faster: iconSkip(L, b, ink, true); break;
 		case Widget::Speed: L.push_back(mkText(formatSpeed(in.transport.speed), r, TextAlign::Center, textSize(r, 7.5), ink)); break;
@@ -301,7 +317,10 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 		case Widget::Bookmark: iconBookmark(L, b, ink); break;
 		case Widget::Reload: iconReload(L, b, ink); break;
 		case Widget::Export: iconExport(L, b, ink); break;
-		case Widget::SkipAfk: L.push_back(mkText("afk", r, TextAlign::Center, textSize(r, 6.5), ink)); break;
+		case Widget::SkipAfk:
+			L.push_back(mkText("afk", r, TextAlign::Center, textSize(r, 6.5), ink));
+			if (active) L.push_back(mkLine({r.x0 + 4.0, r.y0 + 1.5}, {r.x1 - 4.0, r.y0 + 1.5}, 1.5, kLoopOn));  // skipping is on
+			break;
 		case Widget::Settings: iconSettings(L, b, ink); break;
 		case Widget::Collapse: iconCollapse(L, b, ink, in.collapsed); break;
 		case Widget::Fullscreen: iconFullscreen(L, b, ink, in.mode == Mode::Fullscreen); break;
@@ -312,6 +331,111 @@ void drawButton(DrawList& L, const ChromeInput& in, Widget w) {
 }
 
 // The part of the controls row between the two clusters of buttons.
+// The END of a long text, with dots in front: what matters in a path or in a tool's error message.
+std::string keepEnd(const std::string& s, std::size_t maxChars) {
+	std::size_t i = s.size(), count = 0;
+	const auto continuation = [&](std::size_t at) { return (static_cast<unsigned char>(s[at]) & 0xC0) == 0x80; };
+	while (i > 0 && count < maxChars) {
+		--i;
+		while (i > 0 && continuation(i)) --i;
+		++count;
+	}
+	if (i == 0) return s;
+	for (int k = 0; k < 3 && i < s.size(); ++k) {  // room for the dots
+		++i;
+		while (i < s.size() && continuation(i)) ++i;
+	}
+	return "..." + s.substr(i);
+}
+
+std::string exportText(const ExportItem& it, const ExportView& v) {
+	switch (it.slot) {
+		case ExportSlot::RowLabel: return exportRowLabel(it.index);
+		case ExportSlot::RowValue: return it.index >= 0 && it.index < kExportRows ? v.values[static_cast<std::size_t>(it.index)] : std::string();
+		case ExportSlot::AreaLabel: return "Area";
+		case ExportSlot::AreaValue: return v.area;
+		case ExportSlot::KeepLabel: return "Keep";
+		case ExportSlot::KeepValue: return v.keep;
+		case ExportSlot::FolderLabel: return "Save to";
+		case ExportSlot::FolderValue: return v.folder;
+		case ExportSlot::FfmpegStatus: return v.ffmpegStatus;
+		case ExportSlot::FfmpegPath: return v.ffmpegPath;
+		case ExportSlot::FfmpegDetail: return v.ffmpegDetail;
+		case ExportSlot::Summary: return v.summary;
+		case ExportSlot::RunStatus: return v.runStatus;
+		case ExportSlot::RunDetail: return v.runDetail;
+		case ExportSlot::Notice:
+			return it.index == 0   ? "Video export is only available on Windows."
+				: it.index == 1 ? "Recording and the replay viewer work on this device."
+								: "Export the recording from a Windows PC.";
+		case ExportSlot::None:
+		case ExportSlot::ProgressBar: break;
+	}
+	return {};
+}
+
+void drawExportTab(DrawList& L, const ChromeInput& in) {
+	const ExportView& v = in.exportView;
+	if (!in.layout.visible(Widget::Content)) return;
+	L.push_back(mkRect(in.layout.rect(Widget::Content), kTabBack));
+	for (const ExportItem& it : in.exportItems) {
+		const Rect& r = it.rect;
+		const double size = (std::min)(12.0, (std::max)(4.0, r.height() * 0.55));
+		const std::size_t fit = static_cast<std::size_t>((std::max)(1.0, r.width() / (size * kTextW)));
+		switch (it.kind) {
+			case ExportItem::Kind::Label: L.push_back(mkText(exportText(it, v), r, TextAlign::Left, size, kInk)); break;
+			case ExportItem::Kind::Field: {
+				L.push_back(mkRect(r, kTrack));
+				const bool path = it.slot == ExportSlot::FolderValue;
+				const std::string s = exportText(it, v);
+				L.push_back(mkText(path ? keepEnd(s, fit) : ellipsize(s, fit), shrink(r, (std::min)(1.5, r.height() * 0.1)), TextAlign::Center, size, kInk));
+				break;
+			}
+			case ExportItem::Kind::Button: {
+				const bool enabled = exportControlEnabled(it.control, v);
+				const bool go = it.control == ExportControl::Export;
+				Rgba fill = go ? kGo : kBtn;
+				if (!enabled) fill = kBtnOff;
+				else if (in.exportPressed == it.control) fill = go ? kGoDown : kBtnDown;
+				else if (in.exportHover == it.control) fill = go ? kGoHover : kBtnHover;
+				L.push_back(mkRect(r, fill, kBorder, 0.5));
+				L.push_back(mkText(exportButtonText(it.control), r, TextAlign::Center, size, enabled ? kInk : kInkDim));
+				break;
+			}
+			case ExportItem::Kind::Bar: {
+				if (v.progress < 0.0) break;
+				L.push_back(mkRect(r, kTrack));
+				const double p = (std::min)(v.progress, 1.0);
+				if (p > 0.0) L.push_back(mkRect({r.x0, r.y0, r.x0 + r.width() * p, r.y1}, kGo));
+				break;
+			}
+			case ExportItem::Kind::Text: {
+				const std::string s = exportText(it, v);
+				if (s.empty()) break;
+				Rgba ink = kInk;
+				TextAlign align = TextAlign::Left;
+				std::string shown = ellipsize(s, fit);
+				if (it.slot == ExportSlot::FfmpegStatus) {
+					ink = v.tool == ExportView::Tool::Ready ? kGood : v.tool == ExportView::Tool::Broken ? kRecProblem : kRecAmber;
+				} else if (it.slot == ExportSlot::FfmpegPath || it.slot == ExportSlot::FfmpegDetail) {
+					ink = kInkDim;
+					shown = keepEnd(s, fit);
+				} else if (it.slot == ExportSlot::Summary) {
+					ink = v.summaryOk ? kInk : kRecAmber;
+					align = TextAlign::Center;
+				} else if (it.slot == ExportSlot::RunDetail) {
+					align = TextAlign::Right;
+					shown = keepEnd(s, fit);
+				} else if (it.slot == ExportSlot::Notice) {
+					align = TextAlign::Center;
+				}
+				L.push_back(mkText(shown, r, align, size, ink));
+				break;
+			}
+		}
+	}
+}
+
 bool controlsGap(const Layout& L, Rect& out) {
 	double left = -1.0, right = -1.0, y0 = 0.0, y1 = 0.0;
 	bool any = false;
@@ -358,7 +482,10 @@ bool staticDiffers(const ChromeInput& a, const ChromeInput& b) {
 		a.transport.speed != b.transport.speed || a.transport.fitting != b.transport.fitting || a.transport.fitSaturated != b.transport.fitSaturated ||
 		a.transport.camera != b.transport.camera || a.transport.cameraFallback != b.transport.cameraFallback || a.overlay.kind != b.overlay.kind ||
 		a.overlay.text != b.overlay.text || quant(a.overlay.progress, 0.01) != quant(b.overlay.progress, 0.01) || a.hover != b.hover ||
-		a.pressed != b.pressed || a.grip != b.grip || a.scrubberRevision != b.scrubberRevision || (a.scrubber == nullptr) != (b.scrubber == nullptr);
+		a.pressed != b.pressed || a.grip != b.grip || a.scrubberRevision != b.scrubberRevision || (a.scrubber == nullptr) != (b.scrubber == nullptr) ||
+		a.exportTab != b.exportTab ||
+		(a.exportTab && (!(a.exportView == b.exportView) || a.exportHover != b.exportHover || a.exportPressed != b.exportPressed ||
+			a.exportItems.size() != b.exportItems.size() || !(a.layout.rect(Widget::Content) == b.layout.rect(Widget::Content))));
 }
 
 bool dynamicDiffers(const ChromeInput& a, const ChromeInput& b) {
@@ -378,6 +505,8 @@ std::string widgetTip(Widget w, const ChromeInput& in) {
 		case Widget::Fullscreen: return in.mode == Mode::Fullscreen ? "Leave fullscreen" : "Fullscreen";
 		case Widget::Window: return in.mode == Mode::Window ? "Put the viewer back into the game" : "Open the viewer in a window of its own";
 		case Widget::Close: return "Close the viewer";
+		case Widget::TabViewer: return "The replay";
+		case Widget::TabExport: return "Set up FFmpeg and export a video";
 		case Widget::Play: {
 			std::string s = in.transport.playing ? "Pause" : "Play";
 			if (in.transport.loop) s += " (looping)";
@@ -460,9 +589,10 @@ void Chrome::buildStatic(const ChromeInput& in) {
 		const std::size_t fit = static_cast<std::size_t>((std::max)(0.0, lay.titleText.width() / (size * kTextW)));
 		L.push_back(mkText(ellipsize(in.title, fit), lay.titleText, TextAlign::Left, size, kInk));
 	}
-	for (const Widget w : {Widget::Collapse, Widget::Fullscreen, Widget::Window, Widget::Close}) drawButton(L, in, w);
+	for (const Widget w : {Widget::Collapse, Widget::Fullscreen, Widget::Window, Widget::Close, Widget::TabViewer, Widget::TabExport}) drawButton(L, in, w);
 
-	if (!lay.collapsed) {
+	if (!lay.collapsed && in.exportTab) drawExportTab(L, in);
+	if (!lay.collapsed && !in.exportTab) {
 		// ---- the time line
 		const Rect scrub = lay.rect(Widget::Scrubber);
 		if (lay.visible(Widget::Scrubber)) L.push_back(mkRect(scrub, kBar));

@@ -17,6 +17,7 @@
 #pragma once
 #include "core/ui/commands.hpp"
 #include "core/ui/hotkeys.hpp"
+#include "core/ui/export_tab.hpp"
 #include "core/ui/layout.hpp"
 #include "core/ui/panel.hpp"
 
@@ -48,6 +49,17 @@ public:
 	void setSkipAfkButton(bool on);
 	void setSettingsButton(bool on);
 	void setLive(bool on);  // the recording is being written: the layout has the LIVE button
+
+	// ---- the FFmpeg / Export tab
+	// Shows the tab (or the replay again). A collapsed panel opens; a small floating panel is drawn at least as big as the tab needs
+	// while the tab is shown (its own size is kept for the replay).
+	void setExportTab(bool on);
+	bool exportTab() const { return exportTab_; }
+	// Which controls there are (ExportView::supported / running).
+	void setExportState(bool supported, bool running) { exportSupported_ = supported; exportRunning_ = running; }
+	std::vector<ExportItem> exportItems() const;  // empty unless the tab is shown
+	ExportControl exportHover() const { return exportHover_; }
+	ExportControl exportPressed() const { return gesture_ == Gesture::Export && pressedInside_ ? exportControl_ : ExportControl::None; }
 
 	// ---- pointer (screen points, y up). Each returns whether the panel took the event.
 	bool pointerDown(Vec2 p, double nowMs);
@@ -87,7 +99,7 @@ public:
 	double scrubberX() const;
 
 private:
-	enum class Gesture : std::uint8_t { None, Button, Title, Resize, Scrub, Pan };
+	enum class Gesture : std::uint8_t { None, Button, Title, Resize, Scrub, Pan, Export };
 
 	void emit(Cmd c, double value = 0.0, Vec2 a = {});
 	void beginPanelGesture();
@@ -104,6 +116,8 @@ private:
 	mutable Rect layoutFrame_;
 	mutable LayoutOptions layoutOpt_;
 	bool live_ = false;
+	bool exportTab_ = false, exportSupported_ = true, exportRunning_ = false;
+	ExportControl exportControl_ = ExportControl::None, exportHover_ = ExportControl::None;
 
 	Commands cmds_;
 

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "core/ui/export_tab.hpp"
 #include "core/ui/layout.hpp"
 #include "core/ui/rec_indicator.hpp"
 #include "core/ui/scrubber.hpp"
@@ -69,6 +70,11 @@ struct ChromeInput {
 	double scrubberX = -1.0;        // the pointer on the time line, in points from the track's left end; negative: not there
 	std::string tooltip;            // empty: none
 	Vec2 tooltipAt;                 // the pointer
+	bool exportTab = false;         // the FFmpeg / Export tab is shown: the rest of these describe it
+	ExportView exportView;
+	std::vector<ExportItem> exportItems;
+	ExportControl exportHover = ExportControl::None;
+	ExportControl exportPressed = ExportControl::None;
 };
 
 class Chrome {

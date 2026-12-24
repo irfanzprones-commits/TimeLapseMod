@@ -23,6 +23,7 @@ constexpr std::size_t kMaxTexts = 2048;
 
 // The colours the probe pushes through the game's own colour functions. A sprite that comes out one of them follows that channel.
 constexpr ccColor3B kBaseMarker{250, 3, 7}, kDetailMarker{5, 251, 9}, kGlowMarker{11, 13, 252};
+constexpr std::uint32_t kBlackChannel = 1010;
 
 bool same(ccColor3B const& a, ccColor3B const& b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
 
@@ -42,12 +43,24 @@ bool guarded(F&& f) {
 	return callFaultGuarded([](void* c) { (*static_cast<std::remove_reference_t<F>*>(c))(); }, &f);
 }
 
+// What collect() carries down the sprite tree.
+struct Walk {
+	std::vector<Raw>& out;
+	std::unordered_set<CCNode*>& seen;
+	// The object and the sprites it holds as its own pieces (detail, animated picture): taken even when the game keeps them hidden. The
+	// game hides an object and its pieces until the object is on screen in a layer; the editor shows them, so the viewer must too.
+	std::unordered_set<CCNode*> const& own;
+	int hidden = 0;  // other sprites left out because the game keeps them hidden (for the log)
+};
+
 // The sprites under `node` in the order the engine draws them: children behind the node, the node, the children in front.
-// `force`: take the node even when the game keeps it hidden (the object itself: the game hides an object until it is "active", and a
-// hidden object has no sprites of its own to draw - which is not how the editor shows it).
-void collect(CCNode* node, CCAffineTransform const& toObject, std::vector<Raw>& out, std::unordered_set<CCNode*>& seen, int depth, bool detail, bool force = false) {
-	if (!node || depth > kMaxDepth || out.size() >= kMaxParts || !seen.insert(node).second) return;
-	if (!force && !node->isVisible()) return;
+void collect(Walk& walk, CCNode* node, CCAffineTransform const& toObject, int depth, bool detail) {
+	std::vector<Raw>& out = walk.out;
+	if (!node || depth > kMaxDepth || out.size() >= kMaxParts || !walk.seen.insert(node).second) return;
+	if (!node->isVisible() && !walk.own.count(node)) {
+		if (auto* skipped = typeinfo_cast<CCSprite*>(node); skipped && skipped->getTexture()) ++walk.hidden;
+		return;
+	}
 	std::vector<CCNode*> kids;
 	if (CCArray* children = node->getChildren()) {
 		for (unsigned i = 0; i < children->count(); ++i)
@@ -55,7 +68,7 @@ void collect(CCNode* node, CCAffineTransform const& toObject, std::vector<Raw>& 
 	}
 	std::stable_sort(kids.begin(), kids.end(), [](CCNode* a, CCNode* b) { return a->getZOrder() < b->getZOrder(); });
 	auto visitKid = [&](CCNode* kid) {
-		collect(kid, CCAffineTransformConcat(kid->nodeToParentTransform(), toObject), out, seen, depth + 1, detail);
+		collect(walk, kid, CCAffineTransformConcat(kid->nodeToParentTransform(), toObject), depth + 1, detail);
 	};
 	std::size_t i = 0;
 	for (; i < kids.size() && kids[i]->getZOrder() < 0; ++i) visitKid(kids[i]);
@@ -81,8 +94,8 @@ struct BuildJob {
 	ltl::view::ObjectTraits traits;
 	float width = 30.f, height = 30.f;
 	bool probed = false, ok = false;
-	bool woke = false, animated = false;
-	int rootParts = 0, baseParts = 0, detailParts = 0, glowParts = 0, fixedParts = 0;
+	bool woke = false, animated = false, objectBlack = false, colorBlack = false;
+	int rootParts = 0, baseParts = 0, detailParts = 0, glowParts = 0, fixedParts = 0, hiddenParts = 0, forcedParts = 0;
 };
 
 // The channel an object follows when its record says "default": the game's own rule (GJSpriteColor::getColorMode): a channel the object
@@ -92,14 +105,34 @@ int effectiveChannel(GJSpriteColor const* c) {
 	return (c->m_defaultColorID == c->m_colorID || c->m_colorID != 0) ? c->m_colorID : c->m_defaultColorID;
 }
 
-// Which parts change colour when `apply` runs: every part starts from the colour it was created with, and the ones that end up another
-// colour follow what `apply` sets. Leaves every part as it was created.
+// What happened to each part when `apply` handed the game the marker colour.
+struct Response {
+	std::vector<bool> follows;              // it shows the marker: it follows that colour channel
+	std::vector<bool> forced;               // it changed to something else: the game insists on a colour of its own (black hazards)
+	std::vector<ccColor3B> forcedColor;
+};
+
+// Every part starts from the colour it was created with. Leaves every part as it was created.
 template <class F>
-std::vector<bool> respondsTo(std::vector<Raw> const& parts, F&& apply) {
-	std::vector<bool> hit(parts.size(), false);
+Response respondsTo(std::vector<Raw> const& parts, ccColor3B const& marker, F&& apply) {
+	Response hit;
+	hit.follows.assign(parts.size(), false);
+	hit.forced.assign(parts.size(), false);
+	hit.forcedColor.assign(parts.size(), ccColor3B{0, 0, 0});
 	for (Raw const& r : parts) r.sprite->setColor(r.color);
 	guarded(apply);
-	for (std::size_t i = 0; i < parts.size(); ++i) hit[i] = !same(parts[i].sprite->getDisplayedColor(), parts[i].color);
+	for (std::size_t i = 0; i < parts.size(); ++i) {
+		ccColor3B const now = parts[i].sprite->getDisplayedColor(), was = parts[i].color;
+		if (same(now, was)) continue;
+		// (a coloured piece under a recoloured parent shows its own colour times the marker)
+		auto const times = [](GLubyte a, GLubyte b) { return static_cast<GLubyte>(a * b / 255); };
+		if (same(now, marker) || same(now, ccColor3B{times(was.r, marker.r), times(was.g, marker.g), times(was.b, marker.b)})) {
+			hit.follows[i] = true;
+		} else {
+			hit.forced[i] = true;
+			hit.forcedColor[i] = now;
+		}
+	}
 	for (Raw const& r : parts) r.sprite->setColor(r.color);
 	return hit;
 }
@@ -117,9 +150,21 @@ void buildObject(void* context) {
 	// with the pieces they draw switched off. The editor draws every object that is on screen, so wake this one the way the game does.
 	job.woke = guarded([obj] { obj->activateObject(); });
 
+	// The detail sprite is kept apart from the object so that the editor can batch it. For a copy that stands on its own the game
+	// attaches it to the object itself, in its real place and drawing order (behind or in front).
+	CCSprite* colorSprite = obj->m_colorSprite;
+	if (colorSprite && !colorSprite->getParent()) guarded([obj] { obj->addColorSpriteToSelf(); });
+
+	std::unordered_set<CCNode*> own{obj};
+	if (colorSprite) own.insert(colorSprite);
+	auto* moving = typeinfo_cast<AnimatedGameObject*>(obj);
+	if (moving && moving->m_animatedSprite) own.insert(moving->m_animatedSprite);
+	if (moving && moving->m_childSprite) own.insert(moving->m_childSprite);
+
 	CCPoint const anchor = obj->getAnchorPointInPoints();
 	std::unordered_set<CCNode*> seen;
-	collect(obj, CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -anchor.x, -anchor.y), job.parts, seen, 0, false, true);
+	Walk walk{job.parts, seen, own};
+	collect(walk, obj, CCAffineTransformMake(1.f, 0.f, 0.f, 1.f, -anchor.x, -anchor.y), 0, false);
 	for (Raw& r : job.parts)
 		if (r.sprite == obj) r.root = true;
 	job.rootParts = static_cast<int>(job.parts.size());
@@ -131,11 +176,12 @@ void buildObject(void* context) {
 		if (!s || seen.count(s)) return;
 		std::size_t const before = job.parts.size();
 		std::unordered_set<CCNode*> local;
-		collect(s, CCAffineTransformConcat(s->nodeToParentTransform(), toCentre), job.parts, local, 0, detail);
+		Walk side{job.parts, local, own};
+		collect(side, s, CCAffineTransformConcat(s->nodeToParentTransform(), toCentre), 0, detail);
+		walk.hidden += side.hidden;
 		for (std::size_t i = before; i < job.parts.size(); ++i) job.parts[i].glow = glow;
 		seen.insert(local.begin(), local.end());
 	};
-	CCSprite* colorSprite = obj->m_colorSprite;
 	CCSprite* glowSprite = obj->m_hasNoGlow ? nullptr : obj->m_glowSprite;
 	// (a sprite the object holds both ways - as child and as member - was already collected: keep what it is)
 	if (colorSprite && seen.count(colorSprite)) {
@@ -162,7 +208,7 @@ void buildObject(void* context) {
 			}
 	}
 	// an animated object (a monster, a bat, a spider ...) draws its picture with an animated sprite and a child sprite of its own
-	if (auto* moving = typeinfo_cast<AnimatedGameObject*>(obj)) {
+	if (moving) {
 		job.animated = true;
 		sibling(moving->m_animatedSprite, false, false);
 		sibling(moving->m_childSprite, false, false);
@@ -180,30 +226,42 @@ void buildObject(void* context) {
 		job.width = size.width;
 		job.height = size.height;
 	}
-	bool const colorBlack = obj->m_isColorSpriteBlack;
+	job.hiddenParts = walk.hidden;
+	job.colorBlack = obj->m_isColorSpriteBlack;
+	job.objectBlack = obj->m_isObjectBlack;
+	// "Black" objects (saws, spikes and other hazards) are black unless the level gives them a channel
+	if (job.objectBlack && job.traits.defaultBase == 0) job.traits.defaultBase = kBlackChannel;
 
 	// which sprite follows which colour: ask the game's own colour code. The game recolours an object through updateMainColor(colour) and
 	// updateSecondaryColor(colour) (and the setters behind them); a sprite that ends up another colour than it was created in follows.
-	auto const base = respondsTo(job.parts, [obj] {
+	Response const base = respondsTo(job.parts, kBaseMarker, [obj] {
 		obj->setObjectColor(kBaseMarker);
 		obj->updateMainColor(kBaseMarker);
 	});
-	auto const detail = respondsTo(job.parts, [obj] {
+	Response const detail = respondsTo(job.parts, kDetailMarker, [obj] {
 		obj->setChildColor(kDetailMarker);
 		obj->updateSecondaryColor(kDetailMarker);
 	});
 	std::vector<bool> glowHit(job.parts.size(), false);
-	if (glowSprite) glowHit = respondsTo(job.parts, [obj] { obj->setGlowColor(kGlowMarker); });
+	if (glowSprite) glowHit = respondsTo(job.parts, kGlowMarker, [obj] { obj->setGlowColor(kGlowMarker); }).follows;
 	for (std::size_t i = 0; i < job.parts.size(); ++i) {
 		Raw& r = job.parts[i];
-		bool const followsBase = base[i], followsDetail = detail[i];
+		bool const followsBase = base.follows[i], followsDetail = detail.follows[i];
 		if (r.glow || glowHit[i]) r.role = ltl::view::Role::Glow;
 		else if (followsDetail && !followsBase) r.role = ltl::view::Role::Detail;
 		else if (followsBase && !followsDetail) r.role = ltl::view::Role::Base;
 		else if (followsBase && followsDetail) r.role = r.detail ? ltl::view::Role::Detail : ltl::view::Role::Base;  // both reach it: where it hangs decides
-		else if (r.root) r.role = ltl::view::Role::Base;
-		else if (r.detail) r.role = colorBlack ? ltl::view::Role::Fixed : ltl::view::Role::Detail;
-		else r.role = ltl::view::Role::Fixed;
+		else if (base.forced[i] || detail.forced[i]) {  // the game painted it its own colour: that is what the editor shows
+			r.role = ltl::view::Role::Fixed;
+			r.color = base.forced[i] ? base.forcedColor[i] : detail.forcedColor[i];
+			++job.forcedParts;
+		} else if (r.detail && job.colorBlack) {
+			r.role = ltl::view::Role::Fixed;
+			r.color = ccColor3B{0, 0, 0};
+		} else if (r.root) {
+			r.role = ltl::view::Role::Base;
+			if (job.objectBlack) r.color = ccColor3B{0, 0, 0};
+		} else r.role = r.detail ? ltl::view::Role::Detail : ltl::view::Role::Fixed;
 		if (r.role == ltl::view::Role::Glow) r.glow = true;
 		switch (r.role) {
 			case ltl::view::Role::Base: ++job.baseParts; break;
@@ -391,11 +449,15 @@ bool ObjectBook::build(std::uint32_t key, std::string const* text, int font, ltl
 			", detail " + std::to_string(job.detailParts) + ", glow " + std::to_string(job.glowParts) + ", fixed " + std::to_string(job.fixedParts) +
 			"; own sprites " + std::to_string(job.rootParts) + "), default channels " + std::to_string(job.traits.defaultBase) + "/" +
 			std::to_string(job.traits.defaultDetail);
+		if (job.objectBlack) line += ", black object";
+		if (job.colorBlack) line += ", black detail";
+		if (job.forcedParts > 0) line += ", " + std::to_string(job.forcedParts) + " painted by the game";
+		if (job.hiddenParts > 0) line += ", " + std::to_string(job.hiddenParts) + " hidden sprites left out";
 		if (job.animated) line += ", animated";
 		if (!job.woke) line += ", could not wake it";
 		if (body == 0) line += ", NO BODY PART (only a glow)";
 		if (body == 0 || !job.woke) log::warn("{}", line);
-		else log::debug("{}", line);
+		else log::info("{}", line);
 	}
 	out.size = {maxX > 0.f ? maxX * 2.0 : job.width, maxY > 0.f ? maxY * 2.0 : job.height};
 	return true;
