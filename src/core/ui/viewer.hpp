@@ -68,10 +68,10 @@ public:
 	bool pictureWanted() const;  // the replay layer should run: visible, not collapsed, a session attached
 	std::string savePlace() const { return ui_.panel().serialize(); }
 	bool restorePlace(std::string_view text);
-	void setWindowButton(bool on) { ui_.setWindowButton(on); }
-	void setExportButton(bool on) { ui_.setExportButton(on); }
-	void setSkipAfkButton(bool on) { ui_.setSkipAfkButton(on); }
-	void setSettingsButton(bool on) { ui_.setSettingsButton(on); }
+	void setWindowButton(bool on) { cfg_.ui.windowButton = on; ui_.setWindowButton(on); }
+	void setExportButton(bool on) { cfg_.ui.exportButton = on; ui_.setExportButton(on); }
+	void setSkipAfkButton(bool on) { cfg_.ui.skipAfkButton = on; ui_.setSkipAfkButton(on); }
+	void setSettingsButton(bool on) { cfg_.ui.settingsButton = on; ui_.setSettingsButton(on); }
 	// New settings while the viewer is open: what can change at runtime does (the transport's numbers, the live follow, the loop, the
 	// window button). A different open mode than before is what showing the viewer opens next (the same one leaves it where the user put it).
 	void applyConfig(const ViewerConfig& cfg);
