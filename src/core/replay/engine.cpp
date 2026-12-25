@@ -162,9 +162,13 @@ Result<void> ReplayEngine::advanceTo(State& st, Cursor& cur, std::uint64_t targe
 				if (rtStart + si.startT > target) return {};
 				LTL_ASSIGN(auto snapshot, s.loadKeyframe(si.startKeyframe));
 				++stats_.keyframesLoaded;
-				st = State::fromSnapshot(*snapshot);
+				State next = State::fromSnapshot(*snapshot);
+				// no event says what differs from the previous session: the colour channels are in the level header
+				const bool newSettings = next.settings != st.settings;
+				st = std::move(next);
 				cur.resetDone = true;
 				if (cs) {
+					cs->settingsChanged = cs->settingsChanged || newSettings;
 					cs->rebuild = true;  // the level jumped (a new session starts from the level as it was loaded)
 					++stats_.resetsPlayed;
 				}

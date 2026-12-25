@@ -1,3 +1,12 @@
+v0.0.9-alpha
+
+Status: the fix is in pure logic and covered by a new view test. It has NOT been built against the real Geode SDK or run in Geometry Dash.
+
+Fixes
+
+• Objects on custom colour channels turned white after leaving the editor and coming back, also in older timelapses. Playback that ran from one editor visit into the next kept the colour channels of the earlier one.
+
+
 v0.0.8-alpha
 
 Status: object_book.cpp passes the project's compile check against stand-in headers. It has NOT been built against the real Geode SDK or run in Geometry Dash.

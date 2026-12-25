@@ -116,6 +116,43 @@ TEST(the_background_is_the_levels_background_colour) {
 	CHECK(v.port.backgroundSet);
 }
 
+// Leaving the editor and coming back starts a new session, which begins from a snapshot of the level and reports no settings
+// event. The colours must still follow: they stayed those of the earlier session, so every object on a newer channel drew white.
+TEST(playing_into_a_later_session_takes_that_sessions_colour_channels) {
+	sim::Script sc;
+	const auto event = [&](gdtl::TimeMs t, gdtl::EventPayload p) {
+		sim::Step s;
+		s.event = gdtl::Event{t, 0, std::move(p)};
+		sc.steps.push_back(std::move(s));
+	};
+	const auto session = [&](const std::string& channels) {
+		event(0, gdtl::SessionStart{});
+		sim::Step k;
+		k.isKeyframe = true;
+		k.reason = gdtl::KeyframeReason::SessionStart;
+		ObjectRecord rock = vt::record(1, 100.0f, 100.0f);
+		rock.colorBase = 5;
+		k.snapshot.objects.push_back(rock);
+		k.snapshot.nextRid = 2;
+		k.snapshot.settings.push_back(gdtl::SettingEntry{"kS38", channels, false});
+		sc.steps.push_back(std::move(k));
+		event(1000, gdtl::Bookmark{"end"});
+	};
+	session("1_255_2_255_3_255_6_5");  // channel 5 is still white
+	session("1_0_2_0_3_0_6_5");        // the next visit: channel 5 is black
+
+	ViewRig v(std::move(sc));
+	CHECK(v.drain() > 0);
+	CHECK((v.view->scene().colors().resolve(5) == Rgb{255, 255, 255}));
+	v.engine->clock().setSpeed(64.0);
+	v.engine->clock().play();
+	for (int i = 0; i < 2000 && !v.engine->position().atEnd; ++i) v.frame(16.0);
+	CHECK(v.engine->position().atEnd);
+	CHECK(v.drain() > 0);
+	CHECK((v.view->scene().colors().resolve(5) == Rgb{0, 0, 0}));
+	CHECK_EQ(v.check(), std::string());
+}
+
 TEST(after_any_seek_the_scene_shows_the_state_of_that_time) {
 	for (int seed = 1; seed <= 6; ++seed) {
 		ViewConfig cfg = seed % 3 == 0 ? smallCaps() : ViewConfig{};
